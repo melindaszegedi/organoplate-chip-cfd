@@ -1,0 +1,11 @@
+{
+  "_note": "Copy to simscale_results.json and replace the nulls with SimScale numbers (text is shown as written, e.g. \"1.93 ± 2 %\").",
+  "tau_floor": null,
+  "tau_ceil": null,
+  "dpdx": null,
+  "cross_uLmin": null,
+  "transmural_Pa": null,
+  "p_inTop_Pa": null,
+  "p_inBot_Pa": null,
+  "mass": null
+}
