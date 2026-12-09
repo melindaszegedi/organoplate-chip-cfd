@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3-Lane Chip Flow Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Lab-notebook report: narrow reading column, full-width figure bands. Works offline (system fonts as fallback). */
+:root {
+  --bg: #f5f7f7; --panel: #ffffff; --ink: #142224; --muted: #5b6d70; --rule: #d6dfe0;
+  --accent: #0f6f74; --accent-soft: #d9eeee;
+  --top: #e08850; --gel: #6f9bd6; --pg: #a9b8c9; --bot: #66b35a;
+  --s1: #00909a; --s2: #b7791f; --s3: #7d6bb0;
+  --ok: #2f8a4b; --warn: #b7791f; --pending: #7d6bb0;
+  --display: "Archivo", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --body: "Public Sans", "Segoe UI", Arial, sans-serif;
+  --mono: "JetBrains Mono", Consolas, ui-monospace, Menlo, monospace;
+  --view-bg: #0f1a1c;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1617; --panel: #152022; --ink: #e3ecec; --muted: #93a6a8; --rule: #26383a;
+  --accent: #4fc0c2; --accent-soft: #173537; --s1: #00a3ab; --s2: #b87a1c; --s3: #9583d2;
+  --ok: #5cc27a; --warn: #e2a64a; --pending: #a998e0; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1617; --panel: #152022; --ink: #e3ecec; --muted: #93a6a8; --rule: #26383a;
+  --accent: #4fc0c2; --accent-soft: #173537; --s1: #00a3ab; --s2: #b87a1c; --s3: #9583d2;
+  --ok: #5cc27a; --warn: #e2a64a; --pending: #a998e0; color-scheme: dark }
+* { box-sizing: border-box }
+html { scroll-behavior: smooth }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); margin: 0 }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 72px max(16px, env(safe-area-inset-left, 0px)) }
+.read { max-width: 760px }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; letter-spacing: -0.01em; margin: 0 }
+h1 { font-size: clamp(28px, 4.2vw, 42px); font-weight: 700; line-height: 1.1; margin-top: 6px }
+h2 { font-size: 23px; font-weight: 600; margin-top: 52px; scroll-margin-top: 16px }
+h3 { font-size: 15px; font-weight: 600 }
+p { margin: 10px 0 }
+a { color: var(--accent) }
+.eyebrow { font: 600 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent) }
+.lede { color: var(--muted); font-size: 16px; max-width: 74ch }
+.mono, td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums }
+code { font: 13px var(--mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px }
+pre { font: 13px/1.5 var(--mono); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; overflow-x: auto }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 18px; font-size: 13px }
+nav.toc a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--rule) }
+nav.toc a:hover { color: var(--accent); border-color: var(--accent) }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+.chip { font: 600 12px/1 var(--mono); padding: 6px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--panel); color: var(--muted) }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent) }
+.chip.pending { color: var(--pending); border-color: color-mix(in srgb, var(--pending) 45%, transparent) }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; margin-top: 24px }
+.kpi { background: var(--panel); padding: 14px 16px; min-width: 0 }
+.kpi .v { font: 600 26px/1.15 var(--mono); font-variant-numeric: tabular-nums }
+.kpi .u { font-size: 13px; color: var(--muted); font-family: var(--body); font-weight: 400 }
+.kpi .l { font-size: 13px; color: var(--muted); margin-top: 4px }
+@media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.band { margin-top: 18px }
+.stage { position: relative; background: var(--view-bg); border-radius: 10px; overflow: hidden; margin: 0 auto }
+.stage canvas { display: block; width: 100%; height: auto; touch-action: none }
+.viewer { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 640px; background: var(--view-bg); border-radius: 10px; overflow: hidden }
+.viewer canvas { display: block; width: 100%; height: 100% }
+.vctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px }
+.seg { display: inline-flex; gap: 4px; flex-wrap: wrap }
+.vctl button { font: 600 12px/1 var(--body); padding: 8px 11px; border-radius: 7px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer }
+.vctl button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel) }
+.vctl button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.vctl label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center }
+.legend { position: absolute; left: 12px; bottom: 12px; color: #dfe9ea; font: 11px/1.3 var(--mono); background: rgba(10, 20, 22, 0.78); padding: 8px 10px; border-radius: 7px; max-width: calc(100% - 24px) }
+.legend .bar { height: 8px; width: 300px; max-width: 100%; border-radius: 3px; margin: 5px 0 3px }
+.legend .ticks { position: relative; height: 14px; width: 300px; max-width: 100% }
+.legend .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap }
+.legend .ticks span:first-child { transform: none } .legend .ticks span:last-child { transform: translateX(-100%) }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 10px; vertical-align: -1px }
+.vnote { position: absolute; right: 12px; top: 12px; color: #dfe9ea; font: 12px/1.35 var(--body); background: rgba(10, 20, 22, 0.78); padding: 8px 10px; border-radius: 7px; max-width: 320px }
+.probe { position: absolute; left: 12px; top: 12px; color: #dfe9ea; font: 12px/1.45 var(--mono); background: rgba(10, 20, 22, 0.82); padding: 7px 9px; border-radius: 7px; pointer-events: none; white-space: pre }
+.probe[hidden] { display: none }
+.cap { color: var(--muted); font-size: 13px; margin-top: 8px; max-width: 84ch }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr) } }
+figure { margin: 0; min-width: 0 }
+figure img { width: 100%; height: auto; display: block; border-radius: 8px; background: #fff; border: 1px solid var(--rule) }
+.fieldcv { width: 100%; height: auto; display: block; border-radius: 8px; background: var(--view-bg) }
+.tblwrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel) }
+table { border-collapse: collapse; width: 100%; font-size: 14px }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top }
+th { font: 600 12px/1.3 var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; background: color-mix(in srgb, var(--panel) 85%, var(--accent-soft)) }
+tr:last-child td { border-bottom: 0 }
+td.num { text-align: right; white-space: nowrap }
+.tag { font: 600 11px/1 var(--mono); padding: 3px 6px; border-radius: 5px; white-space: nowrap }
+.tag.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok) }
+.tag.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn) }
+.tag.pending { background: color-mix(in srgb, var(--pending) 16%, transparent); color: var(--pending) }
+.charts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 12px }
+.charts.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+@media (max-width: 1000px) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 620px) { .charts, .charts.two { grid-template-columns: minmax(0, 1fr) } }
+.chart { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; min-width: 0; position: relative }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible }
+.chart h3 { font-size: 13.5px; line-height: 1.3 }
+.chart .sub { font-size: 12px; color: var(--muted); font-family: var(--mono) }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); font: 12px/1.35 var(--mono); padding: 5px 7px; border-radius: 5px; white-space: nowrap; transform: translate(-50%, -120%) }
+.tip[hidden] { display: none }
+.key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px }
+.key i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 6px; vertical-align: middle }
+.key i.dash { border-top-style: dashed }
+.lane { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px }
+ul.facts { padding-left: 18px; margin: 8px 0 } ul.facts li { margin: 6px 0 }
+.note { border-left: 3px solid var(--warn); padding: 8px 12px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); border-radius: 0 8px 8px 0; margin-top: 14px }
+.loading[hidden] { display: none }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: #9fb4b6; font: 13px var(--mono) }
+details { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 0 16px; margin-top: 10px }
+details[open] { padding-bottom: 12px }
+summary { cursor: pointer; font: 600 15px/1.4 var(--display); padding: 12px 0 }
+.eq { font: 14px/1.6 var(--mono); background: color-mix(in srgb, var(--panel) 80%, var(--accent-soft)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; overflow-x: auto; white-space: nowrap }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; align-items: start }
+.gallery figure { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 8px }
+.gallery figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px }
+footer { margin-top: 56px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--rule); padding-top: 14px }
+@media (max-width: 600px) { .vnote { display: none } .legend .bar, .legend .ticks { width: 200px } .legend .ticks span:not(:first-child):not(:last-child) { display: none } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="read">
+    <div class="eyebrow">OrganoPlate 3-lane 40 · steady laminar flow</div>
+    <h1>3-lane chip flow simulation</h1>
+    <p class="lede">One chip of the plate at the V2 pressure-lid operating point: <span id="opTxt">26 µL/min through the top lane and 2 µL/min through the bottom lane</span>, outlets at equal pressure, gel as a Darcy porous medium. The numbers on this page were computed on this computer by <code>run_demo.py</code>, checked on three grids each, against exact theory, and against an independent 3D OpenFOAM simulation of the same chip.</p>
+    <div class="chips" id="chips"></div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#s-flow">Whole-chip flow</a><a href="#s-lane">Inside the lane</a><a href="#s-val">Validation</a>
+      <a href="#s-sens">Sensitivity</a><a href="#s-lid">Pressure lid</a><a href="#s-3d">3D model</a>
+      <a href="#s-doc">Documentation</a><a href="#s-figs">Figures</a>
+    </nav>
+  </header>
+
+  <section class="kpis" aria-label="Key results in the contact window">
+    <div class="kpi"><div class="v" id="k1">–</div><div class="l">Floor shear, top lane, window centre</div></div>
+    <div class="kpi"><div class="v" id="k2">–</div><div class="l">Medium crossing the gel, top → bottom</div></div>
+    <div class="kpi"><div class="v" id="k3">–</div><div class="l">Pressure difference across the gel</div></div>
+    <div class="kpi"><div class="v" id="k4">–</div><div class="l">Pressure at the top-lane inlet</div></div>
+  </section>
+  <p class="cap">Grid-extrapolated values from this run (Richardson extrapolation; ± is the fine-grid convergence index, Celik et al. 2008).</p>
+
+  <h2 id="s-flow">Flow through the whole chip</h2>
+  <p class="read">Plan view of the chip, computed from the depth-integrated flow equations on a grid aligned with the gel. Particles move at the true depth-averaged speed multiplied by the playback factor. Medium in the lanes moves at millimetres per second, the gel at micrometres per second; raise the playback to about 1000× to see the gel flow creep from the top lane to the bottom lane. Hover over the field to read values.</p>
+  <div class="band">
+    <div class="stage" id="pvStage">
+      <canvas id="pv" width="900" height="900" aria-label="Plan view of the chip flow field"></canvas>
+      <div class="probe" id="pvProbe" hidden></div>
+      <div class="legend" id="pvLegend"></div>
+      <div class="loading" id="pvLoading">Loading flow field…</div>
+    </div>
+    <div class="vctl" role="group" aria-label="Plan-view controls">
+      <span class="seg" role="group" aria-label="Region">
+        <button id="pvWhole" aria-pressed="true">Whole chip</button>
+        <button id="pvWin" aria-pressed="false">Contact window</button>
+      </span>
+      <span class="seg" role="group" aria-label="Colour">
+        <button data-mode="speed" aria-pressed="true">Speed</button>
+        <button data-mode="pressure" aria-pressed="false">Pressure</button>
+        <button data-mode="layout" aria-pressed="false">Layout</button>
+      </span>
+      <button id="pvPart" aria-pressed="true">Particles</button>
+      <label for="pvSpeed">Playback <input id="pvSpeed" type="range" min="0" max="3.3" step="0.01" value="0"> <span id="pvSpeedLbl" class="mono">1×</span></label>
+    </div>
+  </div>
+
+  <h2 id="s-lane">Inside the perfusion lane</h2>
+  <div class="grid2 band">
+    <div class="read">
+      <p>The cells on the lane floor feel the wall shear stress of the medium. It is computed on a fine 2D grid of the 300 × 220 µm lane cross-section at the centre of the window, where the lane carries <span class="mono" id="qLane">–</span> µL/min. The gel-side wall is modelled as it is: the 55 µm phaseguide ridge at the bottom and the porous gel face above it.</p>
+      <p>The result agrees with the exact series solution for a rectangular duct to <span class="mono" id="shearAgree">–</span>. The common parallel-plate estimate 6μQ/(wh²) gives <span class="mono" id="pp">–</span> dyn/cm², about 30 % too low, because it ignores the side walls.</p>
+      <p>Pressure falls by <span class="mono" id="dpdx">–</span> Pa per mm along the lane; the peak velocity is <span class="mono" id="umax">–</span> mm/s.</p>
+    </div>
+    <figure><img id="figXS" alt="Velocity in the lane cross-section and floor shear profile against exact theory"></figure>
+  </div>
+
+  <h2 id="s-val">Validation</h2>
+  <p class="read">Three independent routes to the same numbers: exact theory where it exists, the Python models run just now, and the 3D OpenFOAM model (snappyHexMesh, three meshes of 64 000 to 437 000 cells). SimScale uses the same CAD and boundary conditions<span id="ssTxt">; its runs are still pending</span>.</p>
+  <div class="tblwrap"><table id="tVal"></table></div>
+  <div class="note read" id="valNote"></div>
+  <p class="cap">Exact theory: series solution for a 300 × 220 µm duct at the computed top-lane flow, averaged over the same 0.1 mm wide floor patch. The 3D reference uses a flat gel meniscus, as the Python model does.</p>
+
+  <h3 style="margin-top:24px">Grid convergence</h3>
+  <div class="charts" id="convCharts"></div>
+  <div class="key"><span><i style="border-color:var(--s1)"></i>Python model, three grids</span><span>○ extrapolated to zero grid spacing</span><span><i style="border-color:var(--s2)"></i>OpenFOAM 3D, extrapolated</span><span><i class="dash" style="border-color:var(--muted)"></i>exact theory</span></div>
+
+  <h2 id="s-sens">What changes the answer</h2>
+  <div class="charts two" id="sensCharts"></div>
+  <div class="read"><ul class="facts" id="sensFacts"></ul></div>
+  <h3 style="margin-top:22px">3D effects outside the Python model</h3>
+  <div class="tblwrap"><table id="t3d"></table></div>
+  <p class="cap">From the OpenFOAM 3D reference. The v2 column is the chip alone on the same mesh as v3, so the difference is the effect of the wells and the first millimetre of each pin.</p>
+
+  <h2 id="s-lid">Pressure lid</h2>
+  <p class="read">Each inlet is fed through a 65 µm capillary and each outlet drains through a 250 µm pin, both 12.75 mm long. The capillary takes almost all of the supply pressure, so it fixes the flow; the chip and the outlet pin decide what the gel sees.</p>
+  <div class="tblwrap"><table id="tLid"></table></div>
+  <div class="read"><ul class="facts" id="lidFacts"></ul></div>
+
+  <h2 id="s-3d">3D model: wells, pins and chip</h2>
+  <p class="read">The 3D OpenFOAM model (v3) adds the four medium wells and the lid's pins. Streamlines start in the capillary bores and are coloured by speed; particles move in real time multiplied by the playback factor. This field was computed once with OpenFOAM (see <code>openfoam_3d/</code>) and is shipped with the demo; the Python run does not recompute it.</p>
+  <div class="band">
+    <div class="viewer" id="viewer"><div class="loading" id="loading">Loading 3D flow field…</div>
+      <div class="legend"><div>speed |u|</div><div class="bar" id="lgBar"></div><div class="ticks"><span style="left:0">1 µm/s</span><span style="left:37%">100 µm/s</span><span style="left:100%">0.25 m/s</span></div></div>
+      <div class="vnote">Drag to rotate · scroll or pinch to zoom · right-drag to pan</div>
+    </div>
+    <div class="vctl" role="group" aria-label="3D viewer controls">
+      <span class="seg" role="group" aria-label="View">
+        <button id="vAll" aria-pressed="true">Whole chip</button>
+        <button id="vWell" aria-pressed="false">Inlet well and pin</button>
+        <button id="vWin" aria-pressed="false">Contact window</button>
+      </span>
+      <button id="tWells" aria-pressed="true">Wells and pins</button>
+      <button id="tLines" aria-pressed="true">Streamlines</button>
+      <button id="tGel" aria-pressed="true">Gel paths</button>
+      <button id="tPart" aria-pressed="true">Particles</button>
+      <label for="speed">Playback <input id="speed" type="range" min="0" max="3" step="0.01" value="1.3"> <span id="speedLbl" class="mono">20×</span></label>
+    </div>
+  </div>
+  <div class="grid2 band">
+    <figure>
+      <canvas id="cvX" class="fieldcv" width="900" height="200" aria-label="3D model: cross-section of the three lanes at the window centre"></canvas>
+      <p class="cap">3D model, cross-section at the window centre (x = 0), true aspect ratio, 1.5 mm × 0.22 mm. Log speed, same scale as above. <span class="lane" style="background:var(--top)"></span>top lane, <span class="lane" style="background:var(--gel)"></span>gel with phaseguide strips, <span class="lane" style="background:var(--bot)"></span>bottom lane.</p>
+    </figure>
+    <figure>
+      <canvas id="cvZ" class="fieldcv" width="800" height="400" aria-label="3D model: horizontal slice through the contact window at mid-height"></canvas>
+      <p class="cap">3D model, horizontal slice at mid-height (z = 110 µm), 4 × 2 mm around the window, with flow-direction ticks.</p>
+    </figure>
+  </div>
+
+  <h2 id="s-doc">Documentation</h2>
+  <div class="read">
+    <details open>
+      <summary>What is modelled</summary>
+      <ul class="facts">
+        <li><b>Geometry</b> (MIMETAS specification and layout drawing): perfusion lanes 300 × 220 µm, gel lane 350 × 220 µm, phaseguide strips 100 µm wide with a 55 µm ridge, contact window 2.2 mm long and 1150 µm across. Lane ends Ø0.8 mm on the 4.5 mm well grid; mitred bends placed so the lane wall is straight exactly over the window. Perfusion-lane centreline <span class="mono" id="gL">–</span> mm.</li>
+        <li><b>Medium</b>: Newtonian, <span class="mono" id="pRho">–</span> kg/m³, <span class="mono" id="pMu">–</span> mPa·s. Steady and laminar (Reynolds number below 3 in the chip).</li>
+        <li><b>Gel</b>: Darcy porous medium, permeability <span class="mono" id="pK">–</span> m² (collagen-type gels span roughly 10⁻¹⁴ to 10⁻¹²).</li>
+        <li><b>Boundary conditions</b>: flow rate into each inlet end, fixed pressure at each outlet end, no-slip walls. The gel ends are closed (no medium is added to the gel inlets).</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Model 1 · whole chip in plan view</summary>
+      <p>The chip is 220 µm deep and about 10 mm wide, so the flow is computed per unit area of the plan: the depth-integrated flux <i>q</i> obeys a Darcy-type law with a local transmissivity <i>T</i>, and mass conservation gives one equation for the pressure.</p>
+      <div class="eq">q = −(T/μ) ∇p &nbsp;&nbsp;&nbsp; ∇·q = s</div>
+      <div class="eq">lanes: T = h³φ/12 (φ = 0.550, exact duct factor) · gel: T = k·h · above phaseguide: T = k·(h − 55 µm)</div>
+      <p>Cells that are partly fluid take the area-weighted transmissivity (3 × 3 sub-sampling of the CAD outline); face values are harmonic means, exact for layers in series. The grid faces fall exactly on the gel and phaseguide edges and on the window ends, so the 350 µm gel and 100 µm strips are exact on every grid. Inflow is spread over the inlet circle, the outlet circle is held at its pressure. The sparse linear system is solved directly (SciPy). Three grids, 50, 25 and 12.5 µm (6 000 to 88 000 cells), give the grid-convergence estimate.</p>
+    </details>
+    <details>
+      <summary>Model 2 · lane cross-section</summary>
+      <p>Fully developed flow along the lane, μ(∂²u/∂y² + ∂²u/∂z²) = dp/dx, on a vertex-centred finite-difference grid (10, 5 and 2.5 µm). Floor, ceiling and outer wall are no-slip; the gel-side wall is no-slip on the 55 µm ridge and a Brinkman slip condition u = √k ∂u/∂n on the gel face above it (√k = 0.3 µm, so the slip is tiny). The pressure gradient is scaled so the lane carries the flow found by Model 1. Wall shear uses a second-order one-sided difference and is averaged over the central 100 µm of the floor.</p>
+    </details>
+    <details>
+      <summary>Model 3 · pressure-lid network</summary>
+      <p>Each lane is a series circuit: capillary (8μL/πr⁴, 65 µm bore, 12.75 mm), the chip (resistance from Model 1), and the outlet pin (250 µm bore, 12.75 mm). Because the outlet pins carry 26 µL/min on top but 2 µL/min below, they raise the top-lane outlet pressure relative to the bottom; Model 1 is linear, so the effect on the gel follows from one extra solve with an outlet offset.</p>
+    </details>
+    <details>
+      <summary>Checks and their limits</summary>
+      <ul class="facts">
+        <li><b>Grid convergence</b>: every reported number is computed on three grids with a fixed refinement ratio of 2 and extrapolated (Richardson, Celik et al. 2008). The observed order is close to 1 for the plan view (partly-filled cells at the curved and diagonal walls) and 2 for the cross-section, as expected for the schemes.</li>
+        <li><b>Exact theory</b>: the cross-section reproduces the series solution for a rectangular duct to within 0.02 %.</li>
+        <li><b>3D comparison</b>: the plan-view model assumes fully developed flow in the lanes and depth-uniform pressure in the gel. Compared with the 3D OpenFOAM solution it is within about 3 % for the gel cross-flow and 1.5 % for the pressures. Entrance and bend effects are small at these Reynolds numbers.</li>
+        <li><b>Not in the Python model</b>: meniscus shape (a bulged meniscus narrows the lane and raises shear by up to about a quarter to a half), the wells and pins, gravity and evaporation, and the actual permeability of your gel, which should be measured. The 3D table above shows the size of the first two.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>How to run it again</summary>
+      <pre>python run_demo.py                 # full study, report opens in the browser
+python run_demo.py --fine          # adds a 6.25 µm plan-view grid (≈ 350 000 cells)
+python run_demo.py --k 3e-13       # another gel permeability
+python run_demo.py --q-top 20 --q-bot 4
+python run_demo.py --no-browser    # just write output/</pre>
+      <p>Parameters live in <code>chipcfd/params.py</code>. Outputs: <code>output/report.html</code>, <code>output/results.json</code>, <code>output/summary.txt</code> and the PNG figures in <code>output/figures/</code>. The OpenFOAM 3D pipeline and the CAD for SimScale are documented in <code>docs/</code>.</p>
+    </details>
+    <details>
+      <summary>Run information</summary>
+      <table id="tRun"></table>
+    </details>
+  </div>
+
+  <h2 id="s-figs">Figures for slides</h2>
+  <p class="read">The same results as static images (PNG, 160 dpi), also saved in <code>output/figures/</code>.</p>
+  <div class="gallery" id="gallery"></div>
+
+  <footer>Generated by <code>run_demo.py</code> on <span id="fDate">–</span>. Geometry after the MIMETAS OrganoPlate 3-lane 40 specification; flow rates from the V2 pressure-lid design. 3D viewer: three.js r128 (MIT).</footer>
+</div>
+
+<script>__THREE__</script>
+<script>__ORBIT__</script>
+<script>
+const R = __RESULTS__;
+const PLAN = __PLAN__;
+const F3 = __FLOW3D__;
+const FIGS = __FIGS__;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const f = (v, d) => (v == null || !isFinite(v)) ? "–" : Number(v).toFixed(d);
+const pct = (a, b) => 100 * (a / b - 1);
+const sgn = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(Math.abs(v) < 1 ? 2 : 1) + " %";
+
+// ---------------------------------------------------------------- numbers
+const PG = R.planform_gci, XG = R.xs_gci, EX = R.exact, REF = R.reference, OF = REF.of_flat, LID = R.lid;
+const P = R.params, fine = R.planform_levels[R.planform_levels.length - 1];
+const SAME = R.at_reference_point !== false;          // the 3D reference belongs to the default operating point
+const g100 = o => 100 * o.gci;
+$("opTxt").textContent = `${P.op.q_top_uL_min} µL/min through the top lane and ${P.op.q_bot_uL_min} µL/min through the bottom lane`;
+$("k1").innerHTML = `${f(XG.tau_floor_patch_dyn.ext, 2)}<span class="u"> dyn/cm² ± ${f(g100(XG.tau_floor_patch_dyn), 2)} %</span>`;
+$("k2").innerHTML = `${f(PG.cross_uL_min.ext, 3)}<span class="u"> µL/min ± ${f(g100(PG.cross_uL_min), 1)} %</span>`;
+$("k3").innerHTML = `${f(PG.transmural_Pa.ext, 1)}<span class="u"> Pa ± ${f(g100(PG.transmural_Pa), 1)} %</span>`;
+$("k4").innerHTML = `${f(PG.p_in_top_Pa.ext, 1)}<span class="u"> Pa ± ${f(g100(PG.p_in_top_Pa), 1)} %</span>`;
+const shearErr = pct(XG.tau_floor_patch_dyn.ext, EX.tau_patch_avg_dyn);
+$("chips").innerHTML = [
+  `<span class="chip ok">Python model · run ${R.meta.date} · ${f(R.runtime_s, 1)} s</span>`,
+  `<span class="chip ok">Exact duct theory · shear within ${f(Math.abs(shearErr), 2)} %</span>`,
+  SAME ? `<span class="chip ok">OpenFOAM 3D reference · 3 meshes</span>` : `<span class="chip">OpenFOAM 3D reference · default operating point only</span>`,
+  R.simscale ? `<span class="chip ok">SimScale · results loaded</span>` : `<span class="chip pending">SimScale · set up, runs pending</span>`,
+].join("");
+$("qLane").textContent = f(PG.q_lane_top_x0_uL_min.ext, 2);
+if (R.simscale) $("ssTxt").textContent = "; its results are in the SimScale column";
+$("shearAgree").textContent = f(Math.abs(shearErr), 2) + " %";
+$("pp").textContent = f(EX.tau_parallel_plate_dyn, 2);
+$("dpdx").textContent = f(XG.dpdx_Pa_per_mm.ext, 3);
+$("umax").textContent = f(R.xs_levels[R.xs_levels.length - 1].u_max_mm_s, 1);
+$("gL").textContent = f(R.centreline_mm, 2);
+$("pRho").textContent = f(P.fluid.rho, 0); $("pMu").textContent = f(P.fluid.mu * 1e3, 2); $("pK").textContent = Number(P.gel.k).toExponential(1);
+$("fDate").textContent = R.meta.date_time;
+$("figXS").src = FIGS["05_lane_cross_section.png"];
+
+// validation table
+const SS = R.simscale || {};
+const ssCell = k => SS[k] != null ? `<td class="num">${SS[k]}</td>` : `<td class="num"><span class="tag pending">pending</span></td>`;
+const pm = (o, d) => `${f(o.ext, d)} <span style="color:var(--muted)">± ${f(g100(o), g100(o) < 0.1 ? 2 : 1)} %</span>`;
+const vsTag = (a, b, lim, what) => { if (!SAME && what.includes("3D")) return ""; const e = pct(a, b); return `<span class="tag ${Math.abs(e) <= lim ? "ok" : "warn"}">${sgn(e)} vs ${what}</span>`; };
+const vrows = [
+  ["Floor shear, window patch (dyn/cm²)", f(EX.tau_patch_avg_dyn, 4), pm(XG.tau_floor_patch_dyn, 4), pm(OF.gci.tau_floor, 3), "tau_floor",
+    vsTag(XG.tau_floor_patch_dyn.ext, EX.tau_patch_avg_dyn, 1, "exact") + " " + vsTag(OF.gci.tau_floor.ext, EX.tau_patch_avg_dyn, 1, "exact (3D)")],
+  ["Ceiling shear, window patch (dyn/cm²)", f(EX.tau_patch_avg_dyn, 4), pm(XG.tau_ceil_patch_dyn, 4), pm(OF.gci.tau_ceil, 3), "tau_ceil",
+    vsTag(XG.tau_ceil_patch_dyn.ext, EX.tau_patch_avg_dyn, 1, "exact")],
+  ["Pressure gradient in the lane (Pa/mm)", f(EX.dp_per_mm_Pa, 4), pm(XG.dpdx_Pa_per_mm, 4), "–", "dpdx", vsTag(XG.dpdx_Pa_per_mm.ext, EX.dp_per_mm_Pa, 1, "exact")],
+  ["Gel cross-flow, top → bottom (µL/min)", "–", pm(PG.cross_uL_min, 4), pm(OF.gci.cross_uLmin, 4), "cross_uLmin", vsTag(PG.cross_uL_min.ext, OF.gci.cross_uLmin.ext, 5, "3D")],
+  ["Transmural pressure, window centre (Pa)", "–", pm(PG.transmural_Pa, 2), pm(OF.gci.transmural_Pa, 2), "transmural_Pa", vsTag(PG.transmural_Pa.ext, OF.gci.transmural_Pa.ext, 5, "3D")],
+  ["Top inlet pressure (Pa)", "–", pm(PG.p_in_top_Pa, 2), pm(OF.gci.p_inTop_Pa, 2), "p_inTop_Pa", vsTag(PG.p_in_top_Pa.ext, OF.gci.p_inTop_Pa.ext, 5, "3D")],
+  ["Bottom inlet pressure (Pa)", "–", pm(PG.p_in_bot_Pa, 3), pm(OF.gci.p_inBot_Pa, 3), "p_inBot_Pa", vsTag(PG.p_in_bot_Pa.ext, OF.gci.p_inBot_Pa.ext, 5, "3D")],
+  ["Mass imbalance, finest grid (µL/min)", "0", f(fine.mass_imbalance_uL_min, 9), f(OF.levels.f80.mass_imbalance_uLmin, 6), "mass", `<span class="tag ok">conserved</span>`],
+];
+$("tVal").innerHTML = `<thead><tr><th>Quantity</th><th>Exact theory</th><th>Python, this run</th><th>OpenFOAM 3D</th><th>SimScale</th><th>Agreement</th></tr></thead><tbody>` +
+  vrows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${SAME ? r[3] : `<span style="color:var(--muted)">${r[3]}</span>`}</td>${ssCell(r[4])}<td>${r[5] || "–"}</td></tr>`).join("") + "</tbody>";
+if (!SAME) $("valNote").innerHTML = `<b>Note.</b> This run uses ${P.op.q_top_uL_min} / ${P.op.q_bot_uL_min} µL/min and k = ${Number(P.gel.k).toExponential(1)} m² (or other changed parameters). The OpenFOAM and SimScale columns belong to the default operating point (26 / 2 µL/min, k = 1e-13 m²) and are shown greyed for orientation only.`;
+else $("valNote").hidden = true;
+
+// 3D effects table
+const S3d = REF.of_semi, V3 = REF.of_v3, v2c = REF.of_flat.levels.f160;
+const t3 = [
+  ["Floor shear (dyn/cm²)", f(OF.gci.tau_floor.ext, 2), `${f(S3d.levels.s80.tau_floor, 2)} – ${f(S3d.gci.tau_floor.ext, 2)}`, f(V3.tau_floor, 2), f(v2c.tau_floor, 2)],
+  ["Gel cross-flow (µL/min)", f(OF.gci.cross_uLmin.ext, 3), f(S3d.gci.cross_uLmin.ext, 3), f(V3.cross_uLmin, 3), f(v2c.cross_uLmin, 3)],
+  ["Transmural pressure (Pa)", f(OF.gci.transmural_Pa.ext, 1), f(S3d.gci.transmural_Pa.ext, 1), f(V3.transmural_Pa, 1), f(v2c.transmural_Pa, 1)],
+  ["Top inlet / inlet-well pressure (Pa)", f(OF.gci.p_inTop_Pa.ext, 1), f(S3d.gci.p_inTop_Pa.ext, 1), f(V3.p_inwell_top_Pa, 1), f(v2c.p_inTop_Pa, 1)],
+];
+$("t3d").innerHTML = `<thead><tr><th>Quantity</th><th>Flat meniscus</th><th>Bulged meniscus</th><th>v3 wells + pins</th><th>v2, same mesh as v3</th></tr></thead><tbody>` +
+  t3.map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(x => `<td class="num">${x}</td>`).join("")}</tr>`).join("") + "</tbody>";
+
+// lid table
+const LT = LID.lanes.top, LB = LID.lanes.bot;
+const lr = [
+  ["Flow rate (µL/min)", f(LT.q_uL_min, 1), f(LB.q_uL_min, 1)],
+  ["Capillary, 65 µm × 12.75 mm (Pa)", f(LT.dp_capillary_Pa, 0), f(LB.dp_capillary_Pa, 0)],
+  ["Chip, inlet to outlet (Pa)", f(LT.dp_chip_Pa, 1), f(LB.dp_chip_Pa, 2)],
+  ["Outlet pin, 250 µm × 12.75 mm (Pa)", f(LT.dp_outlet_pin_Pa, 1), f(LB.dp_outlet_pin_Pa, 2)],
+  ["Supply pressure needed (mbar, gauge)", f(LT.supply_gauge_mbar, 2), f(LB.supply_gauge_mbar, 2)],
+  ["Chip share of the pressure drop", f(LT.chip_share_percent, 2) + " %", f(LB.chip_share_percent, 2) + " %"],
+  ["Flow change per 1 Pa supply error", f(LT.flow_change_per_Pa_supply_percent, 4) + " %", f(LB.flow_change_per_Pa_supply_percent, 3) + " %"],
+];
+$("tLid").innerHTML = `<thead><tr><th>Per lane</th><th><span class="lane" style="background:var(--top)"></span>Top lane</th><th><span class="lane" style="background:var(--bot)"></span>Bottom lane</th></tr></thead><tbody>` +
+  lr.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join("") + "</tbody>";
+$("lidFacts").innerHTML = [
+  `<b>Outlet-pin bias.</b> The two outlet pins differ by <span class="mono">${f(LID.outlet_pin_bias_Pa, 1)} Pa</span>. Left uncompensated this raises the gel cross-flow from <span class="mono">${f(PG.cross_uL_min.ext, 3)}</span> to <span class="mono">${f(LID.cross_without_compensation_uL_min, 3)} µL/min</span> (×${f(LID.cross_without_compensation_uL_min / PG.cross_uL_min.ext, 1)}) and the transmural pressure to <span class="mono">${f(LID.transmural_without_compensation_Pa, 1)} Pa</span>. Setting the top outlet compartment <span class="mono">${f(-LID.compensation_top_minus_bottom_outlet_Pa, 1)} Pa</span> lower than the bottom one cancels it.`,
+  `<b>Steering the gel flow.</b> Each pascal of outlet offset changes the gel cross-flow by <span class="mono">${f(LID.dcross_dp_out_uL_min_per_Pa * 1000, 2)} nL/min</span>. With the top outlet <span class="mono">${f(-LID.zero_cross_offset_Pa, 1)} Pa</span> below the bottom one, no net medium crosses the gel.`,
+  `<b>Flow set by the capillaries.</b> The chip takes only ${f(LT.chip_share_percent, 2)} % of the pressure drop, so its resistance, gel and meniscus have no measurable effect on the delivered flow.`,
+].map(s => `<li>${s}</li>`).join("");
+
+// run information
+const M = R.meta;
+$("tRun").innerHTML = [["Date", M.date_time], ["Run time", f(R.runtime_s, 1) + " s"], ["Python", M.python], ["NumPy / SciPy / Matplotlib", `${M.numpy} / ${M.scipy} / ${M.matplotlib}`],
+  ["Platform", M.platform], ["Plan-view grids", R.planform_levels.map(l => `${l.h_um} µm (${l.cells.toLocaleString()} cells)`).join(", ")],
+  ["Cross-section grids", R.xs_levels.map(l => `${l.h_um} µm`).join(", ")]].map(r => `<tr><td>${r[0]}</td><td class="mono">${r[1]}</td></tr>`).join("");
+
+// gallery
+const capFig = { "01_geometry.png": "Chip layout", "02_pressure.png": "Pressure", "03_speed_streamlines.png": "Speed and streamlines", "04_contact_window.png": "Contact window, gel flow paths",
+  "05_lane_cross_section.png": "Lane cross-section and floor shear", "06_mesh_convergence.png": "Grid convergence", "07_sensitivity.png": "Sensitivity" };
+$("gallery").innerHTML = Object.keys(FIGS).map(k => `<figure><a href="${FIGS[k]}" download="${k}"><img src="${FIGS[k]}" alt="${capFig[k] || k}" loading="lazy"></a><figcaption><span>${capFig[k] || k}</span><a href="${FIGS[k]}" download="${k}">Download</a></figcaption></figure>`).join("");
+
+// ---------------------------------------------------------------- SVG charts
+function lineChart(host, o) {
+  // o: {title, sub, series:[{name, color, pts:[[x,y]], ext}], refs:[{name,color,y,dash}], xlabel, logx, logy, digits, xmin, zeroLine, vline}
+  const div = document.createElement("div"); div.className = "chart";
+  div.innerHTML = `<h3>${o.title}</h3>${o.sub ? `<div class="sub">${o.sub}</div>` : ""}<svg viewBox="0 0 320 210" role="img" aria-label="${o.title}"></svg><div class="tip" hidden></div>`;
+  host.appendChild(div);
+  const svg = div.querySelector("svg"), tip = div.querySelector(".tip");
+  const draw = () => {
+    const W = 320, H = 210, L = 50, Rm = 12, T = 12, B = 34;
+    const tx = v => o.logx ? Math.log10(v) : v, ty = v => o.logy ? Math.log10(v) : v;
+    let xs = [], ys = [];
+    o.series.forEach(s => { s.pts.forEach(p => { xs.push(tx(p[0])); ys.push(ty(p[1])); }); if (s.ext != null) { ys.push(ty(s.ext)); xs.push(o.xmin != null ? o.xmin : 0); } });
+    (o.refs || []).forEach(r => ys.push(ty(r.y)));
+    if (o.zeroLine) ys.push(0);
+    if (o.vline) xs.push(o.vline.x);
+    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const py = (y1 - y0) * 0.12 || 1, px = (x1 - x0) * 0.04 || 1; y0 -= py; y1 += py; x0 -= px; x1 += px;
+    const sx = x => L + (tx(x) - x0) / (x1 - x0) * (W - L - Rm), sy = y => T + (1 - (ty(y) - y0) / (y1 - y0)) * (H - T - B);
+    const ink = css("--muted"), rule = css("--rule"), panel = css("--panel");
+    const mono = `font-family="JetBrains Mono, Consolas, monospace"`;
+    let s = "";
+    const nice = (a, b, n) => { const step0 = (b - a) / n, m = Math.pow(10, Math.floor(Math.log10(step0))), st = [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= step0); const out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-12; v += st) out.push(+v.toPrecision(10)); return out; };
+    const fmt = v => o.logy ? (Math.abs(Math.log10(v)) >= 3 ? v.toExponential(0) : String(+v.toPrecision(3))) : v.toFixed(o.digits);
+    const yt = o.logy ? nice(y0, y1, 4).filter(v => Number.isInteger(v)).map(v => Math.pow(10, v)) : nice(y0, y1, 4);
+    yt.forEach(v => { const y = sy(v); s += `<line x1="${L}" x2="${W - Rm}" y1="${y}" y2="${y}" stroke="${rule}" stroke-width="1"/><text x="${L - 6}" y="${y + 3.5}" text-anchor="end" font-size="10" fill="${ink}" ${mono}>${fmt(v)}</text>`; });
+    const xt = o.logx ? nice(x0, x1, 4).filter(v => Number.isInteger(v)).map(v => Math.pow(10, v)) : nice(x0, x1, 5);
+    xt.forEach(v => { s += `<text x="${sx(v)}" y="${H - 18}" text-anchor="middle" font-size="10" fill="${ink}" ${mono}>${o.logx ? "1e" + Math.round(Math.log10(v)) : v}</text>`; });
+    s += `<line x1="${L}" x2="${W - Rm}" y1="${H - B}" y2="${H - B}" stroke="${ink}" stroke-width="1"/>`;
+    s += `<text x="${(L + W - Rm) / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="${ink}">${o.xlabel}</text>`;
+    if (o.zeroLine) s += `<line x1="${L}" x2="${W - Rm}" y1="${sy(0)}" y2="${sy(0)}" stroke="${ink}" stroke-width="1"/>`;
+    if (o.vline) s += `<line x1="${sx(o.vline.x)}" x2="${sx(o.vline.x)}" y1="${T}" y2="${H - B}" stroke="${o.vline.color}" stroke-width="2"/><text x="${sx(o.vline.x) - 4}" y="${T + 10}" text-anchor="end" font-size="10" fill="${ink}">${o.vline.label}</text>`;
+    (o.refs || []).forEach(r => { s += `<line x1="${L}" x2="${W - Rm}" y1="${sy(r.y)}" y2="${sy(r.y)}" stroke="${r.color}" stroke-width="${r.dash ? 1.5 : 2}" ${r.dash ? 'stroke-dasharray="5 4"' : ""}/>`; });
+    const hits = [];
+    o.series.forEach(se => {
+      const pts = se.pts.slice().sort((a, b) => a[0] - b[0]);
+      const line = (se.ext != null ? [[o.xmin != null ? o.xmin : 0, se.ext]] : []).concat(pts);
+      s += `<polyline fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${line.map(p => sx(p[0]) + "," + sy(p[1])).join(" ")}"/>`;
+      pts.forEach(p => { s += `<circle cx="${sx(p[0])}" cy="${sy(p[1])}" r="4.5" fill="${se.color}" stroke="${panel}" stroke-width="2"/>`; hits.push([sx(p[0]), sy(p[1]), `${se.name}: ${o.fx ? o.fx(p[0]) : p[0]} → ${p[1].toPrecision(5)}`]); });
+      if (se.ext != null) { const ex = o.xmin != null ? o.xmin : 0; s += `<circle cx="${sx(ex)}" cy="${sy(se.ext)}" r="4.5" fill="${panel}" stroke="${se.color}" stroke-width="2"/>`; hits.push([sx(ex), sy(se.ext), `extrapolated: ${se.ext.toPrecision(5)}`]); }
+    });
+    (o.refs || []).forEach(r => hits.push([W - Rm - 8, sy(r.y), `${r.name}: ${r.y.toPrecision(5)}`]));
+    svg.innerHTML = s;
+    svg.onpointermove = e => {
+      const b = svg.getBoundingClientRect(), mx = (e.clientX - b.left) / b.width * W, my = (e.clientY - b.top) / b.height * H;
+      let best = null, bd = 18 * 18; hits.forEach(h => { const d = (h[0] - mx) ** 2 + (h[1] - my) ** 2; if (d < bd) { bd = d; best = h; } });
+      if (!best) { tip.hidden = true; return; }
+      tip.hidden = false; tip.textContent = best[2];
+      tip.style.left = (svg.offsetLeft + best[0] / W * b.width) + "px"; tip.style.top = (svg.offsetTop + best[1] / H * b.height) + "px";
+    };
+    svg.onpointerleave = () => { tip.hidden = true; };
+  };
+  draw(); return draw;
+}
+const redraws = [];
+function charts() {
+  const cc = $("convCharts"), sc = $("sensCharts"); cc.innerHTML = ""; sc.innerHTML = ""; redraws.length = 0;
+  const pl = R.planform_levels, xl = R.xs_levels;
+  const conv = [
+    ["Gel cross-flow (µL/min)", pl, PG.cross_uL_min, "cross_uL_min", OF.gci.cross_uLmin.ext, null, 4],
+    ["Transmural pressure (Pa)", pl, PG.transmural_Pa, "transmural_Pa", OF.gci.transmural_Pa.ext, null, 2],
+    ["Top inlet pressure (Pa)", pl, PG.p_in_top_Pa, "p_in_top_Pa", OF.gci.p_inTop_Pa.ext, null, 1],
+    ["Floor shear, window patch (dyn/cm²)", xl, XG.tau_floor_patch_dyn, "tau_floor_patch_dyn", OF.gci.tau_floor.ext, EX.tau_patch_avg_dyn, 3],
+  ];
+  conv.forEach(([t, lv, gi, key, of, ex, d]) => redraws.push(lineChart(cc, {
+    title: t, sub: `order ${f(gi.p, 2)} · GCI ${f(100 * gi.gci, gi.gci < 1e-3 ? 3 : 2)} %`, digits: d, xlabel: "grid spacing (µm)", fx: x => x + " µm",
+    series: [{ name: "Python", color: css("--s1"), pts: lv.map(l => [l.h_um, l[key]]), ext: gi.ext }],
+    refs: (SAME ? [{ name: "OpenFOAM 3D", color: css("--s2"), y: of }] : []).concat(ex != null ? [{ name: "exact", color: css("--muted"), y: ex, dash: true }] : []),
+  })));
+  redraws.push(lineChart(sc, {
+    title: "Gel cross-flow against gel permeability", sub: "log–log: cross-flow is proportional to k", logx: true, logy: true, digits: 0,
+    xlabel: "gel permeability k (m²)", fx: x => x.toExponential(0) + " m²",
+    series: [{ name: "cross-flow (nL/min)", color: css("--s1"), pts: R.sweep_k.map(s => [s.k, s.cross_uL_min * 1000]) }],
+  }));
+  redraws.push(lineChart(sc, {
+    title: "Gel cross-flow against outlet offset", sub: "top-lane outlet pressure minus bottom", digits: 0, zeroLine: true,
+    xlabel: "outlet offset (Pa)", fx: x => x + " Pa",
+    vline: { x: LID.outlet_pin_bias_Pa, color: css("--s2"), label: "pin bias" },
+    series: [{ name: "cross-flow (nL/min)", color: css("--s1"), pts: R.sweep_offset.map(s => [s.offset_Pa, s.cross_uL_min * 1000]) }],
+  }));
+}
+charts();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", charts);
+new MutationObserver(charts).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+const k0 = R.sweep_k[0], k1 = R.sweep_k[R.sweep_k.length - 1];
+$("sensFacts").innerHTML = [
+  `<b>Gel permeability</b> is the largest unknown. Across the plausible range, ${k0.k.toExponential(0)} to ${k1.k.toExponential(0)} m², the gel cross-flow goes from <span class="mono">${f(k0.cross_uL_min * 1000, 1)}</span> to <span class="mono">${f(k1.cross_uL_min * 1000, 0)} nL/min</span>, while the transmural pressure stays near <span class="mono">${f(R.sweep_k[2].transmural_Pa, 1)} Pa</span> because the lanes, not the gel, set the pressures. Lane shear does not depend on k.`,
+  `<b>Outlet pressures</b> act directly on the gel: ${f(LID.dcross_dp_out_uL_min_per_Pa * 1000, 2)} nL/min per pascal of offset, so a few pascals matter as much as the whole flow difference between the lanes.`,
+].map(s => `<li>${s}</li>`).join("");
+
+// ---------------------------------------------------------------- colour maps
+const CM = [[0.00, [20, 30, 90]], [0.2, [40, 80, 170]], [0.4, [30, 150, 170]], [0.6, [110, 200, 110]], [0.8, [240, 200, 60]], [1.0, [235, 80, 50]]];
+const VIR = [[0, [68, 1, 84]], [0.25, [59, 82, 139]], [0.5, [33, 145, 140]], [0.75, [94, 201, 98]], [1, [253, 231, 37]]];
+function ramp(M, t) { t = Math.max(0, Math.min(1, t)); for (let i = 1; i < M.length; i++) if (t <= M[i][0]) { const a = M[i - 1], b = M[i], u = (t - a[0]) / (b[0] - a[0]); return a[1].map((c, j) => c + (b[1][j] - c) * u); } return M[M.length - 1][1]; }
+const grad = M => `linear-gradient(90deg, ${M.map(([t, c]) => `rgb(${c.map(Math.round).join(",")}) ${t * 100}%`).join(",")})`;
+async function unpack(P) {
+  const bin = Uint8Array.from(atob(P.payload), c => c.charCodeAt(0));
+  const buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return n => { const e = P.man[n]; return e.t === "f32" ? new Float32Array(buf, e.o, e.n) : e.t === "u32" ? new Uint32Array(buf, e.o, e.n) : e.t === "u8" ? new Uint8Array(buf, e.o, e.n) : new Uint16Array(buf, e.o, e.n); };
+}
+
+// ---------------------------------------------------------------- plan view
+async function planView() {
+  const get = await unpack(PLAN);
+  const V = {};
+  for (const name of Object.keys(PLAN.views)) {
+    const m = PLAN.views[name];
+    V[name] = Object.assign({}, m, { p: get(name + "_p"), ux: get(name + "_ux"), uy: get(name + "_uy"), mat: get(name + "_mat"), out: get(name + "_out") });
+    const v = V[name]; v.lane = []; v.gel = [];
+    for (let k = 0; k < v.nx * v.ny; k++) {
+      if (v.mat[k] === 1 || v.mat[k] === 2) { if (!v.out[k] && Math.hypot(v.ux[k], v.uy[k]) > 0) v.lane.push(k); }
+      else if (v.mat[k] >= 3) { const x = v.x0 + (k % v.nx + 0.5) * v.h; if (Math.abs(x) < 1.1) v.gel.push(k); }
+    }
+  }
+  const cv = $("pv"), ctx = cv.getContext("2d"), probe = $("pvProbe"), leg = $("pvLegend");
+  const st = { view: "whole", mode: "speed", parts: true, warp: 1 };
+  const LMIN = -7, LMAX = -1;
+  const MATC = () => ({ 1: css("--top"), 2: css("--bot"), 3: css("--gel"), 4: css("--pg") });
+  let img = null, view = null, pmax = 1;
+  function render() {
+    view = V[st.view];
+    const W = 900, H = Math.round(900 * view.vh / view.vw);
+    cv.width = W; cv.height = H; $("pvStage").style.maxWidth = st.view === "whole" ? "760px" : "100%";
+    const n = view.nx * view.ny, id = new ImageData(view.nx, view.ny);
+    pmax = 0; for (let k = 0; k < n; k++) if (view.mat[k] && isFinite(view.p[k])) pmax = Math.max(pmax, view.p[k]);
+    pmax = Math.ceil(pmax);
+    const mc = MATC(), hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    for (let j = 0; j < view.ny; j++) for (let i = 0; i < view.nx; i++) {
+      const k = j * view.nx + i, o = ((view.ny - 1 - j) * view.nx + i) * 4, m = view.mat[k];
+      let c;
+      if (!m) c = [15, 26, 28];
+      else if (st.mode === "layout") c = hex(mc[m]);
+      else if (st.mode === "pressure") c = isFinite(view.p[k]) ? ramp(VIR, view.p[k] / pmax) : [60, 60, 60];
+      else { const s = Math.hypot(view.ux[k], view.uy[k]); c = isFinite(s) && s > 0 ? ramp(CM, (Math.log10(s) - LMIN) / (LMAX - LMIN)) : [40, 50, 52]; }
+      id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255;
+    }
+    const tmp = document.createElement("canvas"); tmp.width = view.nx; tmp.height = view.ny; tmp.getContext("2d").putImageData(id, 0, 0);
+    img = document.createElement("canvas"); img.width = W; img.height = H;
+    const ic = img.getContext("2d"); ic.fillStyle = "#0f1a1c"; ic.fillRect(0, 0, W, H); ic.imageSmoothingEnabled = st.mode !== "layout";
+    const gx0 = view.x0, gy0 = view.y0, gw = view.nx * view.h, gh = view.ny * view.h;
+    ic.drawImage(tmp, X(gx0), Y(gy0 + gh), X(gx0 + gw) - X(gx0), Y(gy0) - Y(gy0 + gh));
+    // scale bar and labels
+    ic.fillStyle = "#cfe0e2"; ic.font = "15px JetBrains Mono, Consolas, monospace";
+    const bar = st.view === "whole" ? 1 : 0.5; ic.fillRect(W - 20 - X(view.vx0 + bar) + X(view.vx0), H - 30, X(view.vx0 + bar) - X(view.vx0), 3);
+    ic.textAlign = "right"; ic.fillText(bar === 1 ? "1 mm" : "0.5 mm", W - 20, H - 38);
+    if (st.view === "whole") {
+      ic.textAlign = "center";
+      [[-4.5, 4.5, "inlet"], [4.5, 4.5, "outlet"], [-4.5, -4.5, "inlet"], [4.5, -4.5, "outlet"]].forEach(([x, y, t]) => ic.fillText(t, X(x), Y(y) + (y > 0 ? -34 : 44)));
+      ic.fillText("gel", X(-4.5), Y(0) - 32);
+    } else {
+      ic.textAlign = "center"; ic.fillText("top lane", X(0), Y(0.82)); ic.fillText("bottom lane", X(0), Y(-0.86));
+      ic.textAlign = "left"; ic.fillText("gel", X(-1.9), Y(0.05));
+    }
+    if (st.mode === "speed") leg.innerHTML = `<div>depth-averaged speed</div><div class="bar" style="background:${grad(CM)}"></div><div class="ticks">${[[-7, "0.1 µm/s"], [-5, "10 µm/s"], [-3, "1 mm/s"], [-1, "0.1 m/s"]].map(([l, t]) => `<span style="left:${(l - LMIN) / (LMAX - LMIN) * 100}%">${t}</span>`).join("")}</div>`;
+    else if (st.mode === "pressure") leg.innerHTML = `<div>pressure (Pa, outlets 0)</div><div class="bar" style="background:${grad(VIR)}"></div><div class="ticks"><span style="left:0">0</span><span style="left:50%">${pmax / 2}</span><span style="left:100%">${pmax} Pa</span></div>`;
+    else leg.innerHTML = `<div><span class="sw" style="background:var(--top);margin-left:0"></span>top lane<span class="sw" style="background:var(--gel)"></span>gel<span class="sw" style="background:var(--pg)"></span>phaseguide<span class="sw" style="background:var(--bot)"></span>bottom lane</div>`;
+    seed();
+  }
+  const X = x => (x - view.vx0) / view.vw * cv.width, Y = y => cv.height - (y - view.vy0) / view.vh * cv.height;
+  const cell = (x, y) => { const i = Math.floor((x - view.x0) / view.h), j = Math.floor((y - view.y0) / view.h); return (i < 0 || j < 0 || i >= view.nx || j >= view.ny) ? -1 : j * view.nx + i; };
+  function vel(x, y) {   // bilinear on cell centres, mm/s
+    const fx = (x - view.x0) / view.h - 0.5, fy = (y - view.y0) / view.h - 0.5, i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j;
+    let u = 0, v = 0, ws = 0;
+    for (const [di, dj, w] of [[0, 0, (1 - a) * (1 - b)], [1, 0, a * (1 - b)], [0, 1, (1 - a) * b], [1, 1, a * b]]) {
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= view.nx || jj >= view.ny) continue;
+      const k = jj * view.nx + ii, ux = view.ux[k], uy = view.uy[k]; if (!isFinite(ux)) continue;
+      u += w * ux; v += w * uy; ws += w;
+    }
+    return ws > 0 ? [u / ws * 1000, v / ws * 1000] : [0, 0];
+  }
+  const NP = 1400; const px = new Float32Array(NP), py = new Float32Array(NP), age = new Float32Array(NP), life = new Float32Array(NP);
+  function spawn(n) {
+    const pool = (n % 20 >= (st.view === "whole" ? 3 : 6) || !view.gel.length) ? view.lane : view.gel;
+    const k = pool[(Math.random() * pool.length) | 0];
+    px[n] = view.x0 + (k % view.nx + Math.random()) * view.h; py[n] = view.y0 + (((k / view.nx) | 0) + Math.random()) * view.h;
+    age[n] = 0; life[n] = 1.5 + Math.random() * 3;
+  }
+  function seed() { for (let n = 0; n < NP; n++) { spawn(n); age[n] = Math.random() * life[n]; } }
+  function step(dt) {
+    ctx.drawImage(img, 0, 0);
+    if (!st.parts) return;
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    const pxmm = cv.width / view.vw, sim = dt * st.warp;
+    for (let n = 0; n < NP; n++) {
+      age[n] += dt;
+      const k = cell(px[n], py[n]);
+      if (age[n] > life[n] || k < 0 || !view.mat[k] || view.out[k]) { spawn(n); continue; }
+      const [u1, v1] = vel(px[n], py[n]);
+      if (u1 * u1 + v1 * v1 < 1e-14) { spawn(n); continue; }                    // parked in an outlet: start again
+      const xm = px[n] + 0.5 * sim * u1, ym = py[n] + 0.5 * sim * v1, km = cell(xm, ym);
+      if (km < 0 || view.out[km]) { spawn(n); continue; }                       // reached an outlet or left the view
+      const [u2, v2] = vel(xm, ym);
+      const dx = sim * u2, dy = sim * v2, jump = Math.hypot(dx, dy) * pxmm;
+      px[n] += dx; py[n] += dy;
+      if (jump > 30) continue;                                 // too fast to see at this playback speed
+      ctx.fillRect(X(px[n]) - 1.3, Y(py[n]) - 1.3, 2.6, 2.6);
+    }
+  }
+  const sel = (ids, on) => ids.forEach(b => b.setAttribute("aria-pressed", b === on));
+  $("pvWhole").onclick = () => { st.view = "whole"; sel([$("pvWhole"), $("pvWin")], $("pvWhole")); render(); };
+  $("pvWin").onclick = () => { st.view = "window"; sel([$("pvWhole"), $("pvWin")], $("pvWin")); render(); };
+  const mb = [...document.querySelectorAll("[data-mode]")];
+  mb.forEach(b => b.onclick = () => { st.mode = b.dataset.mode; sel(mb, b); render(); });
+  $("pvPart").onclick = () => { st.parts = !st.parts; $("pvPart").setAttribute("aria-pressed", st.parts); };
+  const sp = $("pvSpeed"); sp.oninput = () => { st.warp = Math.round(Math.pow(10, +sp.value)); $("pvSpeedLbl").textContent = st.warp + "×"; };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { st.parts = false; $("pvPart").setAttribute("aria-pressed", false); }
+  const MAT = ["solid", "top lane", "bottom lane", "gel", "gel above phaseguide"];
+  cv.onpointermove = e => {
+    const b = cv.getBoundingClientRect(), x = view.vx0 + (e.clientX - b.left) / b.width * view.vw, y = view.vy0 + (1 - (e.clientY - b.top) / b.height) * view.vh;
+    const k = cell(x, y);
+    if (k < 0 || !view.mat[k]) { probe.hidden = true; return; }
+    const s = Math.hypot(view.ux[k], view.uy[k]);
+    const sTxt = s > 1e-3 ? (s * 1000).toFixed(2) + " mm/s" : (s * 1e6).toFixed(s > 1e-5 ? 1 : 3) + " µm/s";
+    probe.hidden = false;
+    probe.textContent = `${MAT[view.mat[k]]}\nx ${x.toFixed(2)} mm, y ${y.toFixed(2)} mm\np ${isFinite(view.p[k]) ? view.p[k].toFixed(2) + " Pa" : "outlet (0 Pa)"}\n|u| ${isFinite(s) ? sTxt : "–"}`;
+  };
+  cv.onpointerleave = () => { probe.hidden = true; };
+  render(); $("pvLoading").hidden = true;
+  let last = performance.now();
+  (function loop(now) { const dt = Math.min((now - last) / 1000, 0.05); last = now; step(dt); requestAnimationFrame(loop); })(last);
+}
+planView().catch(e => { $("pvLoading").textContent = "Could not load the plan-view field: " + e.message; console.error(e); });
+
+// ---------------------------------------------------------------- 3D reference (OpenFOAM)
+const LMIN3 = -6, LMAX3 = Math.log10(0.25);
+const speedT = v => (Math.log10(Math.max(v, 1e-9)) - LMIN3) / (LMAX3 - LMIN3);
+$("lgBar").style.background = grad(CM);
+function field(cv, arr, n1, n2, flipY, overlay) {
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(n1, n2);
+  for (let j = 0; j < n2; j++) for (let i = 0; i < n1; i++) {
+    const v = arr[j * n1 + i], k = ((flipY ? n2 - 1 - j : j) * n1 + i) * 4;
+    if (!isFinite(v)) { img.data[k] = 14; img.data[k + 1] = 24; img.data[k + 2] = 26; img.data[k + 3] = 255; continue; }
+    const c = ramp(CM, speedT(v)); img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+  }
+  const tmp = document.createElement("canvas"); tmp.width = n1; tmp.height = n2; tmp.getContext("2d").putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(tmp, 0, 0, cv.width, cv.height);
+  if (overlay) overlay(ctx);
+}
+async function viewer3d() {
+  const get = await unpack(F3);
+  { const m = F3.x0, ux = get("x0_ux"), uy = get("x0_uy"), sp = new Float32Array(ux.length);
+    for (let i = 0; i < sp.length; i++) sp[i] = isFinite(ux[i]) ? Math.hypot(ux[i], uy[i]) : NaN;
+    const cv = $("cvX"); cv.height = Math.round(cv.width * m.h / m.w) + 40;
+    const ctx = cv.getContext("2d");
+    const tmp = document.createElement("canvas"); tmp.width = cv.width; tmp.height = Math.round(cv.width * m.h / m.w);
+    field(tmp, sp, m.n1, m.n2, true);
+    ctx.fillStyle = "#0f1a1c"; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(tmp, 0, 20);
+    ctx.font = "13px JetBrains Mono, Consolas, monospace"; ctx.fillStyle = "#cfe0e2"; ctx.textAlign = "center";
+    [["bottom lane", -0.425], ["gel", 0], ["top lane", 0.425]].forEach(([t, y]) => ctx.fillText(t, (y - m.y0) / m.w * cv.width, 14));
+    ctx.textAlign = "left"; ctx.fillText("x = 0, seen from the outlet end", 6, cv.height - 6); }
+  { const m = F3.z11, sp = get("z11_speed"), ux = get("z11_ux"), uy = get("z11_uy"), cv = $("cvZ");
+    field(cv, sp, m.n1, m.n2, true, ctx => {
+      ctx.strokeStyle = "rgba(235,245,245,0.75)"; ctx.lineWidth = 1.2;
+      const sx = cv.width / m.n1, sy = cv.height / m.n2;
+      for (let j = 6; j < m.n2; j += 12) for (let i = 6; i < m.n1; i += 12) {
+        const k = j * m.n1 + i, u = ux[k], v = uy[k]; if (!isFinite(u)) continue;
+        const s = Math.hypot(u, v); if (s < 1e-7) continue;
+        const L = 7, x = i * sx, y = cv.height - j * sy, dx = u / s * L, dy = -v / s * L;
+        ctx.beginPath(); ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + dx, y + dy, 1.4, 0, 6.3); ctx.fillStyle = "rgba(235,245,245,0.85)"; ctx.fill();
+      }
+      ctx.font = "13px JetBrains Mono, Consolas, monospace"; ctx.fillStyle = "#cfe0e2"; ctx.fillText("1 mm", 12, cv.height - 12);
+      ctx.fillRect(12, cv.height - 30, cv.width / m.w, 3);
+    }); }
+  if (typeof THREE === "undefined") throw new Error("three.js did not load");
+  const host = $("viewer");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  host.appendChild(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1a1c);
+  const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.01, 500); camera.up.set(0, 0, 1);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x203030, 0.9));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(6, -8, 14); scene.add(dl);
+  function mesh(Pn, Tn, color, opacity) {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(get(Pn), 3)); g.setIndex(new THREE.BufferAttribute(get(Tn), 1)); g.computeVertexNormals();
+    const m = new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.7, metalness: 0.0, side: THREE.DoubleSide, depthWrite: opacity >= 1 });
+    return new THREE.Mesh(g, m);
+  }
+  const wells = mesh("v3_well_P", "v3_well_T", 0x9fb4b8, 0.16), surfM = mesh("v3_surf_P", "v3_surf_T", 0x4f9fd6, 0.22), chip = mesh("v3_chip_P", "v3_chip_T", 0xb9c7c9, 0.35);
+  const wellGroup = new THREE.Group(); wellGroup.add(wells, surfM); scene.add(wellGroup, chip);
+  const lineGroup = new THREE.Group(), gelGroup = new THREE.Group(); scene.add(lineGroup, gelGroup);
+  const tracks = [];
+  for (const gname of Object.keys(F3.v3_groups)) {
+    const Pp = get(`sl_${gname}_P`), U = get(`sl_${gname}_U`), Tt = get(`sl_${gname}_t`), O = get(`sl_${gname}_o`);
+    const pos = [], col = [];
+    for (let l = 0; l + 1 < O.length; l++) {
+      const a = O[l], b = O[l + 1]; if (b - a < 2) continue;
+      const idx = []; for (let i = a; i < b; i++) idx.push(i);
+      if (Tt[b - 1] < Tt[a]) idx.reverse();
+      const t0 = Tt[idx[0]], pts = [], ts = [];
+      for (let q = 0; q < idx.length; q++) {
+        const i = idx[q]; pts.push([Pp[3 * i], Pp[3 * i + 1], Pp[3 * i + 2]]); ts.push(Math.abs(Tt[i] - t0));
+        if (q) { const j = idx[q - 1]; pos.push(Pp[3 * j], Pp[3 * j + 1], Pp[3 * j + 2], Pp[3 * i], Pp[3 * i + 1], Pp[3 * i + 2]);
+          const c1 = ramp(CM, speedT(U[j])), c2 = ramp(CM, speedT(U[i])); col.push(...c1.map(x => x / 255), ...c2.map(x => x / 255)); }
+      }
+      for (let q = 1; q < ts.length; q++) if (ts[q] < ts[q - 1]) ts[q] = ts[q - 1];
+      if (ts[ts.length - 1] > 0) tracks.push({ pts, ts, T: ts[ts.length - 1], ph: Math.random() });
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: gname.startsWith("well") ? 0.55 : 0.9 }));
+    (gname === "gel" ? gelGroup : lineGroup).add(ls);
+  }
+  const NP = tracks.length * 3, ppos = new Float32Array(NP * 3);
+  const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(ppos, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.95 }));
+  scene.add(pts);
+  let warp = 20, simT = 0, last = performance.now();
+  const sp = $("speed"), lbl = $("speedLbl");
+  const setWarp = () => { warp = Math.round(Math.pow(10, +sp.value)); lbl.textContent = warp + "×"; };
+  sp.addEventListener("input", setWarp); setWarp();
+  function place() {
+    let k = 0;
+    for (const tr of tracks) for (let r = 0; r < 3; r++) {
+      const t = ((simT + (tr.ph + r / 3) * tr.T) % tr.T);
+      let lo = 0, hi = tr.ts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tr.ts[m] <= t) lo = m; else hi = m; }
+      const a = tr.pts[lo], b = tr.pts[hi], u = (t - tr.ts[lo]) / Math.max(tr.ts[hi] - tr.ts[lo], 1e-12);
+      ppos[k++] = a[0] + (b[0] - a[0]) * u; ppos[k++] = a[1] + (b[1] - a[1]) * u; ppos[k++] = a[2] + (b[2] - a[2]) * u;
+    }
+    pg.attributes.position.needsUpdate = true;
+  }
+  const views = { vAll: [[-9, -17, 14], [0, 0, 3.5]], vWell: [[-10.5, 0.5, 6.5], [-4.8, 4.8, 3.2]], vWin: [[0.4, -3.4, 2.6], [0, 0, 0.11]] };
+  function go(id) { const [p, t] = views[id]; camera.position.set(...p); controls.target.set(...t); controls.update(); Object.keys(views).forEach(k => $(k).setAttribute("aria-pressed", k === id)); }
+  Object.keys(views).forEach(k => $(k).addEventListener("click", () => go(k)));
+  const toggle = (id, obj) => $(id).addEventListener("click", () => { obj.visible = !obj.visible; $(id).setAttribute("aria-pressed", obj.visible); });
+  toggle("tWells", wellGroup); toggle("tLines", lineGroup); toggle("tGel", gelGroup); toggle("tPart", pts);
+  function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(host); resize(); go("vAll");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { pts.visible = false; $("tPart").setAttribute("aria-pressed", false); }
+  $("loading").hidden = true;
+  (function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (pts.visible) { simT += dt * warp; place(); }
+    controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+  })(performance.now());
+}
+if (F3) viewer3d().catch(e => { $("loading").textContent = "Could not load the 3D data: " + e.message; console.error(e); });
+else $("loading").textContent = "3D reference data not found (reference/openfoam_3d_flowfield.json).";
+</script>
+</body>
+</html>
