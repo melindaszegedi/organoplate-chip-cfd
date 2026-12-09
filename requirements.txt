@@ -1,0 +1,4 @@
+numpy>=1.20
+scipy>=1.7
+matplotlib>=3.4
+# optional, only for cad/make_cad.py and openfoam_3d/:  conda install -c conda-forge cadquery
