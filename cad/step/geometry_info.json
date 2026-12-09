@@ -1,0 +1,100 @@
+{
+ "flat": {
+  "B": [
+   -1.0307057759716907,
+   0.42500000000000004
+  ],
+  "C": [
+   1.0307057759716907,
+   0.42500000000000004
+  ],
+  "L_lane_centreline": 12.764986172204818,
+  "window": 2.2,
+  "D_end": 0.8,
+  "H_hole": 0.6,
+  "meniscus": "flat",
+  "v2_volumes_uL": {
+   "TOP_LANE": 1.6153080117355745,
+   "GEL": 1.53037969698478,
+   "BOTTOM_LANE": 1.6153080117355694
+  },
+  "gel_top_lane_interface_mm2": 0.36300000000000004,
+  "spec": {
+   "perfusion_lane_uL": 1.7,
+   "gel_lane_uL": 1.4,
+   "interface_mm2": 0.57
+  }
+ },
+ "semicircular": {
+  "B": [
+   -1.0307057759716907,
+   0.42500000000000004
+  ],
+  "C": [
+   1.0307057759716907,
+   0.42500000000000004
+  ],
+  "L_lane_centreline": 12.764986172204818,
+  "window": 2.2,
+  "D_end": 0.8,
+  "H_hole": 0.6,
+  "meniscus": "semicircular",
+  "v2_volumes_uL": {
+   "TOP_LANE": 1.5917873002372298,
+   "GEL": 1.5774211199814703,
+   "BOTTOM_LANE": 1.5917873002372236
+  },
+  "v3_volumes_uL": {
+   "TOP_LANE_AND_WELLS": 217.01276022729363,
+   "GEL": 1.5774211199814703,
+   "BOTTOM_LANE_AND_WELLS": 217.01276022729346
+  },
+  "pins": {
+   "IN_TOP": {
+    "x": -5.0,
+    "y": 5.0,
+    "bore_top_z": 5.32,
+    "bore_r": 0.0325
+   },
+   "IN_BOT": {
+    "x": -5.0,
+    "y": -5.0,
+    "bore_top_z": 5.32,
+    "bore_r": 0.0325
+   },
+   "OUT_TOP": {
+    "x": 5.0,
+    "y": 5.0,
+    "bore_top_z": 5.32,
+    "bore_r": 0.125
+   },
+   "OUT_BOT": {
+    "x": 5.0,
+    "y": -5.0,
+    "bore_top_z": 5.32,
+    "bore_r": 0.125
+   }
+  },
+  "liquid_surface_z": 9.32,
+  "gel_top_lane_interface_mm2": 0.5915815316250431,
+  "spec": {
+   "perfusion_lane_uL": 1.7,
+   "gel_lane_uL": 1.4,
+   "interface_mm2": 0.57
+  }
+ },
+ "simscale": {
+  "v2": {
+   "file": "OrganoPlate3L40_chip_v2b_flat_cellzone.step",
+   "flow_volume_uL": 4.7609957204559255,
+   "gel_volume_uL": 1.53037969698478,
+   "flow_faces": 38
+  },
+  "v3": {
+   "file": "OrganoPlate3L40_chip_v3b_flat_cellzone.step",
+   "flow_volume_uL": 435.60294157456855,
+   "gel_volume_uL": 1.53037969698478,
+   "flow_faces": 74
+  }
+ }
+}
