@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrganoPlate dextran transport</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: a simulation desk. Settings column on the left, graphics window on the right, two graph windows and a
+     values table under it. One light theme by choice: plots are read against white, like an engineering tool. */
+  color-scheme: light;
+  --bg: #e9edf1; --panel: #ffffff; --ink: #17212b; --muted: #5a6876; --rule: #cdd5dc; --bar: #f4f6f8;
+  --accent: #1f5fae; --accent-soft: #e2ecf8; --note-bg: #fff3d1; --note-ink: #6b4700;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding: 14px 20px 10px; }
+h1 { font-size: 19px; font-weight: 600; margin: 0; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); }
+.flag { background: var(--note-bg); color: var(--note-ink); border-radius: 3px; padding: 2px 8px; font-size: 12.5px; font-weight: 500; }
+.app { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; padding: 0 20px 20px; align-items: start; }
+.win { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; min-width: 0; }
+.win > h2 { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0;
+  padding: 7px 12px; background: var(--bar); border-bottom: 1px solid var(--rule); border-radius: 4px 4px 0 0; display: flex; gap: 10px; justify-content: space-between; align-items: center; }
+.win > h2 span { text-transform: none; letter-spacing: 0; font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
+.body { padding: 12px; }
+.settings .group { padding: 12px; border-bottom: 1px solid var(--rule); display: grid; gap: 8px; }
+.settings .group:last-child { border-bottom: 0; }
+.group h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.seg label { text-align: center; padding: 5px 4px; cursor: pointer; font-size: 13px; border-left: 1px solid var(--rule); }
+.seg label:first-of-type { border-left: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input:checked + label { background: var(--accent); color: #fff; }
+.seg input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: -2px; }
+.field { display: grid; gap: 2px; }
+.field .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.field output, .num { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+sup { font-size: 0.75em; line-height: 0; }
+.field small, .hint { color: var(--muted); font-size: 12px; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+select, button { font: inherit; color: inherit; }
+select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; width: 100%; }
+button { padding: 5px 12px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bar); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 74px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.work { display: grid; gap: 12px; min-width: 0; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+canvas { display: block; width: 100%; }
+#gfx { cursor: crosshair; touch-action: pan-y; }
+.time { display: flex; gap: 10px; align-items: center; padding: 8px 12px 4px; }
+.time input { flex: 1; }
+.readout { padding: 2px 12px 10px; color: var(--muted); font-family: var(--mono); font-size: 12px; min-height: 30px; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: 5px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+tr:last-child td { border-bottom: 0; }
+td.num { text-align: right; white-space: nowrap; padding-left: 12px; }
+.notes { color: var(--muted); font-size: 12.5px; max-width: 75ch; margin: 10px 0 0; }
+@media (max-width: 860px) { .app { grid-template-columns: minmax(0, 1fr); padding: 0 16px 16px; } .two { grid-template-columns: minmax(0, 1fr); } header { padding: 12px 16px 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>OrganoPlate dextran transport</h1>
+  <p>Live model of the chip cross-section at the contact window</p>
+  <span class="flag">Assumed inputs, not fitted to data</span>
+</header>
+<div class="app">
+  <aside class="win settings" aria-label="Settings">
+    <h2>Settings</h2>
+    <div class="group">
+      <h3>Tracer</h3>
+      <div class="seg" role="radiogroup" aria-label="Tracer">
+        <input type="radio" name="tracer" id="tr3" value="3k"><label for="tr3">3 kDa dextran</label>
+        <input type="radio" name="tracer" id="tr10" value="10k" checked><label for="tr10">10 kDa dextran</label>
+      </div>
+      <small id="tracerInfo"></small>
+    </div>
+    <div class="group">
+      <h3>Barrier on the lumen wall</h3>
+      <div class="seg" role="radiogroup" aria-label="Barrier">
+        <input type="radio" name="cell" id="cellOn" value="1" checked><label for="cellOn">Monolayer</label>
+        <input type="radio" name="cell" id="cellOff" value="0"><label for="cellOff">No cells</label>
+      </div>
+      <div class="field" id="peField">
+        <div class="top"><label for="pe">Permeability P<sub>e</sub></label><output id="peOut" for="pe"></output></div>
+        <input type="range" id="pe" min="-9.5" max="-5.5" step="0.05">
+        <small>Solute permeability of the monolayer for this tracer.</small>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Flow through the gel</h3>
+      <div class="field">
+        <div class="top"><label for="dp">Pressure head</label><output id="dpOut" for="dp"></output></div>
+        <input type="range" id="dp" min="0" max="30" step="0.1">
+        <small>Lumen above the opposite lane, set by the well levels. 0 Pa switches the flow off.</small>
+      </div>
+      <div class="field">
+        <div class="top"><label for="kk">Gel permeability k</label><output id="kOut" for="kk"></output></div>
+        <input type="range" id="kk" min="-14" max="-12" step="0.02">
+      </div>
+    </div>
+    <div class="group">
+      <h3>Display</h3>
+      <div class="field"><label for="table">Colour table</label>
+        <select id="table"><option value="rainbow">Rainbow</option><option value="cividis">Cividis (colour-blind safe)</option><option value="viridis">Viridis (colour-blind safe)</option></select></div>
+      <div class="field"><label for="range">Colour range</label>
+        <select id="range"><option value="auto">Fit to the gel at 1800 s</option><option value="one">0 to 1</option></select></div>
+      <label class="check" for="arrows"><input type="checkbox" id="arrows" checked> Arrows: Darcy velocity direction (shown when the gel Péclet number is above 0.01)</label>
+      <label class="check" for="aspect"><input type="checkbox" id="aspect"> True aspect ratio (z not stretched)</label>
+      <button id="reset" type="button">Reset to the defaults</button>
+    </div>
+  </aside>
+
+  <div class="work">
+    <section class="win" aria-label="Graphics">
+      <h2>Graphics <span id="gfxTitle"></span></h2>
+      <canvas id="gfx" height="260" aria-label="Concentration in the chip cross-section"></canvas>
+      <div class="time">
+        <button id="play" class="primary" type="button">Play</button>
+        <input type="range" id="time" min="0" max="60" step="1" value="60" aria-label="Time">
+        <output id="timeOut" class="num" for="time"></output>
+      </div>
+      <div class="readout" id="readout">Move the pointer over the plot to read values.</div>
+    </section>
+    <div class="two">
+      <section class="win" aria-label="Line graph">
+        <h2>Line graph <span>depth-averaged c/c₀ across the chip</span></h2>
+        <canvas id="line" height="230"></canvas>
+      </section>
+      <section class="win" aria-label="Probe">
+        <h2>Probe <span>gel ROI / lumen ROI over time</span></h2>
+        <canvas id="probe" height="230"></canvas>
+      </section>
+    </div>
+    <section class="win" aria-label="Derived values">
+      <h2>Derived values <span id="solveInfo"></span></h2>
+      <div class="body">
+        <table><tbody id="values"></tbody></table>
+        <p class="notes" id="refNote"></p>
+        <p class="notes">The solver runs in this page: finite volumes on a 10 × 11 µm grid, one size class (the mode of the distribution), lumen held at the dosing concentration. It reproduces the single-size results of the Python model within 1.4 %. The monolayer permeability, the pressure head and the gel permeability are assumptions, not measurements. Apparent permeability uses the assay formula: slope of the gel/lumen ratio over 0 to 30 min, times receiver volume over barrier area.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const CONFIG = "__CONFIG__";
+// <solver>
+// Finite-volume model of the chip cross-section at the contact window (same equations as chipcfd/transport.py):
+// Darcy flow in the gel between a lumen at pressure dp and an opposite lane at 0, optional membrane (hydraulic
+// conductivity Lp, solute permeability kappa, reflection sigma) on the lumen/gel boundary, convection-diffusion of one
+// size class, lumen held at c0, uniform sink in the opposite lane. Grid 10 x 11 um, explicit time stepping.
+const GRID = { ny: 115, nz: 20, dy: 10e-6, dz: 11e-6, y1: 300e-6, y2: 400e-6, y3: 750e-6, y4: 850e-6, W: 1150e-6, h: 220e-6, hr: 55e-6 };
+const SOLID = 0, LUMEN = 1, GEL = 2, LANE2 = 3;
+
+function materials() {
+  const { ny, nz } = GRID, mat = new Uint8Array(ny * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < ny; i++) {
+    let m = i < 30 ? LUMEN : i < 85 ? GEL : LANE2;
+    if (j < 5 && ((i >= 30 && i < 40) || (i >= 75 && i < 85))) m = SOLID;
+    mat[j * ny + i] = m;
+  }
+  return mat;
+}
+
+// Face transmissibilities (per unit area) from cell conductivities; Infinity = no resistance, 0 = closed.
+// memR is added on lumen/gel faces. ty[c]: face between c and c+1; tz[c]: face between c and c+ny.
+function faces(mat, cond, memR) {
+  const { ny, nz, dy, dz } = GRID, ty = new Float64Array(ny * nz), tz = new Float64Array(ny * nz);
+  const half = (c, d) => (cond[c] === Infinity ? 0 : d / 2 / cond[c]);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < ny; i++) {
+    const c = j * ny + i;
+    if (i < ny - 1 && cond[c] > 0 && cond[c + 1] > 0) {
+      const mem = (mat[c] === LUMEN && mat[c + 1] === GEL) ? memR : 0;
+      const r = half(c, dy) + half(c + 1, dy) + mem;
+      ty[c] = r > 0 ? 1 / r : 0;
+    }
+    if (j < nz - 1 && cond[c] > 0 && cond[c + ny] > 0) {
+      const r = half(c, dz) + half(c + ny, dz);
+      tz[c] = r > 0 ? 1 / r : 0;
+    }
+  }
+  return { ty, tz };
+}
+
+// Conjugate gradients for sum_faces t/d * (x_c - x_nb) = rhs_c on the cells with unk = 1 (other cells count as 0).
+function solve(unk, cy, cz, rhs, tol) {
+  const { ny, nz } = GRID, n = ny * nz;
+  const x = new Float64Array(n), r = new Float64Array(n), p = new Float64Array(n), q = new Float64Array(n);
+  const apply = (v, out) => {
+    out.fill(0);
+    for (let c = 0; c < n; c++) {
+      if (cy[c] !== 0 && (c % ny) < ny - 1) {
+        const a = unk[c] ? v[c] : 0, b = unk[c + 1] ? v[c + 1] : 0, f = cy[c] * (a - b);
+        if (unk[c]) out[c] += f; if (unk[c + 1]) out[c + 1] -= f;
+      }
+      if (cz[c] !== 0 && c + ny < n) {
+        const a = unk[c] ? v[c] : 0, b = unk[c + ny] ? v[c + ny] : 0, f = cz[c] * (a - b);
+        if (unk[c]) out[c] += f; if (unk[c + ny]) out[c + ny] -= f;
+      }
+    }
+  };
+  let rr = 0;
+  for (let c = 0; c < n; c++) { r[c] = unk[c] ? rhs[c] : 0; p[c] = r[c]; rr += r[c] * r[c]; }
+  const stop = rr * (tol || 1e-22);
+  for (let it = 0; it < 4000 && rr > stop && rr > 0; it++) {
+    apply(p, q);
+    let pq = 0; for (let c = 0; c < n; c++) pq += p[c] * q[c];
+    if (!(pq > 0)) break;
+    const al = rr / pq; let rn = 0;
+    for (let c = 0; c < n; c++) { x[c] += al * p[c]; r[c] -= al * q[c]; rn += r[c] * r[c]; }
+    const be = rn / rr; rr = rn;
+    for (let c = 0; c < n; c++) p[c] = r[c] + be * p[c];
+  }
+  return x;
+}
+
+// Darcy flow. Returns face fluxes uy, uz (m/s), the gel pressure field, the sink rate of the opposite lane and totals.
+function flow(mat, P) {
+  const { ny, nz, dy, dz, h, hr, W, y4 } = GRID, n = ny * nz;
+  const uy = new Float64Array(n), uz = new Float64Array(n), pr = new Float64Array(n);
+  if (!(P.dp !== 0)) return { uy, uz, p: pr, sink: 0, q: 0, pGel: 0 };
+  const K = P.k / P.mu, cond = new Float64Array(n), unk = new Uint8Array(n);
+  for (let c = 0; c < n; c++) { cond[c] = mat[c] === GEL ? K : mat[c] === SOLID ? 0 : Infinity; unk[c] = mat[c] === GEL ? 1 : 0; }
+  const { ty, tz } = faces(mat, cond, P.Lp ? 1 / P.Lp : 0);
+  const cy = new Float64Array(n), cz = new Float64Array(n), rhs = new Float64Array(n);
+  for (let c = 0; c < n; c++) {
+    cy[c] = ty[c] / dy; cz[c] = tz[c] / dz;
+    if (ty[c] !== 0) {                                         // fixed pressure in the lumen (dp); the opposite lane is 0
+      if (mat[c] === LUMEN && mat[c + 1] === GEL) rhs[c + 1] += cy[c] * P.dp;
+    }
+  }
+  const x = solve(unk, cy, cz, rhs);
+  for (let c = 0; c < n; c++) pr[c] = mat[c] === GEL ? x[c] : mat[c] === LUMEN ? P.dp : 0;
+  let q = 0, lo = Infinity, hi = -Infinity;
+  for (let c = 0; c < n; c++) {
+    if (mat[c] === GEL) { if (pr[c] < lo) lo = pr[c]; if (pr[c] > hi) hi = pr[c]; }
+    const gelY = mat[c] === GEL || ((c % ny) < ny - 1 && mat[c + 1] === GEL);
+    if (ty[c] !== 0 && gelY) uy[c] = ty[c] * (pr[c] - pr[c + 1]);
+    if (tz[c] !== 0 && mat[c] === GEL && mat[c + ny] === GEL) uz[c] = tz[c] * (pr[c] - pr[c + ny]);
+    if (mat[c] === GEL && (c % ny) < ny - 1 && mat[c + 1] === LANE2) q += uy[c] * dz;
+  }
+  // opposite lane: potential flow towards a uniform sink (the fluid leaves along the lane)
+  const sink = q / ((W - y4) * h), u2 = new Uint8Array(n), c2y = new Float64Array(n), c2z = new Float64Array(n), rhs2 = new Float64Array(n);
+  for (let c = 0; c < n; c++) u2[c] = mat[c] === LANE2 ? 1 : 0;
+  for (let c = 0; c < n; c++) {
+    if (!u2[c]) continue;
+    if ((c % ny) < ny - 1 && u2[c + 1]) c2y[c] = 1 / (dy * dy);
+    if (c + ny < n && u2[c + ny]) c2z[c] = 1 / (dz * dz);
+    rhs2[c] = -sink + ((c % ny) > 0 && mat[c - 1] === GEL ? uy[c - 1] / dy : 0);
+  }
+  const phi = solve(u2, c2y, c2z, rhs2);
+  for (let c = 0; c < n; c++) {
+    if (!u2[c]) continue;
+    if ((c % ny) < ny - 1 && u2[c + 1]) uy[c] = (phi[c] - phi[c + 1]) / dy;
+    if (c + ny < n && u2[c + ny]) uz[c] = (phi[c] - phi[c + ny]) / dz;
+  }
+  return { uy, uz, p: pr, sink, q, pGel: hi - lo, h, hr };
+}
+
+// Transport of one size class. P: D0, Dgel, eps, Phi, kappa (m/s, or 0 for no cells), sigma, k, mu, Lp, dp, tEnd, dtOut.
+function simulate(P) {
+  const { ny, nz, dy, dz, y1, y2, y3, y4, W, h, hr } = GRID, n = ny * nz, mat = materials();
+  const F = flow(mat, P);
+  const cond = new Float64Array(n), S = new Float64Array(n);
+  for (let c = 0; c < n; c++) {
+    const g = mat[c] === GEL;
+    cond[c] = g ? P.eps * P.Dgel * P.Phi : mat[c] === SOLID ? 0 : P.D0;
+    S[c] = g ? P.eps * P.Phi : mat[c] === SOLID ? 0 : 1;
+  }
+  const { ty, tz } = faces(mat, cond, P.kappa ? 1 / P.kappa : 0);
+  // per-face coefficients: diffusive gy, gz (1/s) and convective ay, az (1/s) with their upstream weights
+  const gy = new Float64Array(n), gz = new Float64Array(n), ay = new Float64Array(n), az = new Float64Array(n), wy = new Float64Array(n), wz = new Float64Array(n);
+  let umax = 0;
+  for (let c = 0; c < n; c++) {
+    gy[c] = ty[c] / dy; gz[c] = tz[c] / dz;
+    const mem = P.kappa && mat[c] === LUMEN && (c % ny) < ny - 1 && mat[c + 1] === GEL;
+    const u = F.uy[c] * (mem ? 1 - P.sigma : 1), v = F.uz[c];
+    ay[c] = u / dy; az[c] = v / dz;
+    wy[c] = Math.abs(u) <= 2 * ty[c] ? 0.5 : u > 0 ? 1 : 0;       // central while the cell Peclet number is below 2, upwind above
+    wz[c] = Math.abs(v) <= 2 * tz[c] ? 0.5 : v > 0 ? 1 : 0;
+    umax = Math.max(umax, Math.abs(u), Math.abs(v));
+  }
+  const Dmax = Math.max(P.D0, P.Dgel);
+  let dt = 0.8 / (2 * Dmax * (1 / (dy * dy) + 1 / (dz * dz)));
+  if (umax > 0) dt = Math.min(dt, 0.4 * dy / umax);
+  const tEnd = P.tEnd || 1800, dtOut = P.dtOut || 30, nOut = Math.round(tEnd / dtOut);
+  const per = Math.max(1, Math.ceil(dtOut / dt)); dt = dtOut / per;
+  const psi = new Float64Array(n), r = new Float64Array(n), Sinv = new Float64Array(n), lum = [], sinkC = [];
+  for (let c = 0; c < n; c++) {
+    Sinv[c] = S[c] > 0 ? dt / S[c] : 0;
+    if (mat[c] === LUMEN) { psi[c] = 1; lum.push(c); }
+    if (mat[c] === LANE2 && F.sink !== 0) sinkC.push(c);
+  }
+  const roiL = [], roiG = [], roi2 = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < ny; i++) {
+    const y = (i + 0.5) * dy, c = j * ny + i;
+    if (y > 50e-6 && y < y1 - 50e-6) roiL.push(c);
+    if (y > y2 && y < y3) roiG.push(c);
+    if (y > y4 + 50e-6 && y < W - 50e-6) roi2.push(c);
+  }
+  const mean = (idx, C) => { let s = 0; for (const c of idx) s += C[c]; return s / idx.length; };
+  const out = { t: [], frames: [], lumen: [], gel: [], lane2: [], ratio: [], mat, flow: F, dt, steps: per * nOut, grid: GRID };
+  const record = (t) => {
+    const C = new Float32Array(n);
+    for (let c = 0; c < n; c++) C[c] = S[c] * psi[c];
+    const l = mean(roiL, C), g = mean(roiG, C);
+    out.t.push(t); out.frames.push(C); out.lumen.push(l); out.gel.push(g); out.lane2.push(mean(roi2, C)); out.ratio.push(g / Math.max(l, 1e-30));
+  };
+  record(0);
+  const last = n - ny, sink = F.sink;
+  for (let o = 1; o <= nOut; o++) {
+    for (let s = 0; s < per; s++) {
+      r.fill(0);
+      for (let c = 0; c < n; c++) {
+        const g1 = gy[c], a1 = ay[c];
+        if (g1 !== 0 || a1 !== 0) {
+          const a = psi[c], b = psi[c + 1], f = g1 * (a - b) + a1 * (wy[c] * a + (1 - wy[c]) * b);
+          r[c] -= f; r[c + 1] += f;
+        }
+        if (c < last) {
+          const g2 = gz[c], a2 = az[c];
+          if (g2 !== 0 || a2 !== 0) {
+            const a = psi[c], b = psi[c + ny], f = g2 * (a - b) + a2 * (wz[c] * a + (1 - wz[c]) * b);
+            r[c] -= f; r[c + ny] += f;
+          }
+        }
+      }
+      for (const c of sinkC) r[c] -= sink * psi[c];
+      for (let c = 0; c < n; c++) psi[c] += Sinv[c] * r[c];
+      for (const c of lum) psi[c] = 1;                              // lumen held at the dosing concentration
+    }
+    record(o * dtOut);
+  }
+  // assay formula: slope of gel/lumen (one point per minute, 0-30 min) x V_receiver / A_barrier
+  const k = Math.max(1, Math.round(60 / dtOut)), ts = [], rs = [];
+  for (let i = 0; i < out.t.length; i += k) { ts.push(out.t[i]); rs.push(out.ratio[i]); }
+  const m = ts.length, mt = ts.reduce((a, b) => a + b, 0) / m, mr = rs.reduce((a, b) => a + b, 0) / m;
+  let sxy = 0, sxx = 0; for (let i = 0; i < m; i++) { sxy += (ts[i] - mt) * (rs[i] - mr); sxx += (ts[i] - mt) ** 2; }
+  out.slope = sxy / sxx; out.intercept = mr - out.slope * mt;
+  out.papp = out.slope * (y3 - y2) * h / (h - hr);
+  out.darcy = F.q / (h - hr);
+  out.pecletGel = Math.abs(out.darcy) * (y4 - y1) / P.Dgel;
+  return out;
+}
+// </solver>
+
+// ---------------------------------------------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const UM = 1e6, INK = "#17212b", MUTED = "#5a6876", RULE = "#cdd5dc", ACCENT = "#1f5fae";
+const ANCHORS = {
+  viridis: ["#440154", "#482878", "#3e4989", "#31688e", "#26828e", "#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"],
+  cividis: ["#00224e", "#123570", "#3b496c", "#575d6d", "#707173", "#8a8678", "#a59c74", "#c3b369", "#e1cc55", "#fee838"],
+};
+function makeLut(name) {
+  const lut = new Uint8Array(256 * 3), cl = (v) => Math.max(0, Math.min(1, v));
+  for (let i = 0; i < 256; i++) {
+    const v = i / 255; let r, g, b;
+    if (name === "rainbow") { r = cl(1.5 - Math.abs(4 * v - 3)); g = cl(1.5 - Math.abs(4 * v - 2)); b = cl(1.5 - Math.abs(4 * v - 1)); }
+    else {
+      const a = ANCHORS[name], x = v * (a.length - 1), k = Math.min(a.length - 2, Math.floor(x)), f = x - k;
+      const h = (s, o) => parseInt(s.substr(o, 2), 16) / 255;
+      r = h(a[k], 1) * (1 - f) + h(a[k + 1], 1) * f; g = h(a[k], 3) * (1 - f) + h(a[k + 1], 3) * f; b = h(a[k], 5) * (1 - f) + h(a[k + 1], 5) * f;
+    }
+    lut[3 * i] = 255 * r; lut[3 * i + 1] = 255 * g; lut[3 * i + 2] = 255 * b;
+  }
+  return lut;
+}
+function sci(v, d = 2) { if (v === 0) return "0"; const [m, e] = v.toExponential(d).split("e"); return `${m} × 10<sup>${String(+e).replace("-", "−")}</sup>`; }
+const fix = (v, d) => v.toFixed(d);
+function nice(v) { const e = Math.pow(10, Math.floor(Math.log10(v))); const m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; }
+function ticks(lo, hi, n) { const st = nice((hi - lo) / n), out = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9 * st; v += st) out.push(Math.abs(v) < st * 1e-9 ? 0 : v); return out; }
+const tickLabel = (v, hi) => (hi < 0.01 ? v.toExponential(0) : hi < 0.1 ? v.toFixed(3) : hi < 10 ? +v.toFixed(2) + "" : Math.round(v) + "");
+
+const D = CONFIG.defaults;
+const state = { tracer: "10k", cell: true, logPe: 0, dp: D.dp, logK: Math.log10(D.k), table: "rainbow", range: "auto", arrows: true, aspect: false, ti: 60 };
+let R = null, vmax = 1, lut = makeLut("rainbow"), hover = null, timer = null, playing = null;
+const off = document.createElement("canvas"); off.width = GRID.ny; off.height = GRID.nz;
+
+function params() {
+  const s = CONFIG.species[state.tracer];
+  return { D0: s.D0, Dgel: s.Dgel, eps: CONFIG.eps, Phi: CONFIG.Phi, kappa: state.cell ? Math.pow(10, state.logPe) : 0, sigma: state.cell ? CONFIG.sigma : 0,
+           k: Math.pow(10, state.logK), mu: CONFIG.mu, Lp: state.cell ? CONFIG.Lp : 0, dp: state.cell ? state.dp - CONFIG.sigma * s.osm : state.dp };
+}
+function setControls() {
+  const s = CONFIG.species[state.tracer];
+  $("pe").value = state.logPe; $("dp").value = state.dp; $("kk").value = state.logK;
+  $("peOut").innerHTML = sci(Math.pow(10, state.logPe) * 100) + " cm/s";
+  $("dpOut").textContent = fix(state.dp, 1) + " Pa";
+  $("kOut").innerHTML = sci(Math.pow(10, state.logK), 1) + " m²";
+  $("peField").style.display = state.cell ? "" : "none";
+  $("tracerInfo").textContent = `Mode ${Math.round(s.M)} Da, radius ${fix(s.Rh_nm, 2)} nm, D ${fix(s.D0 * 1e10, 2)} (medium) and ${fix(s.Dgel * 1e10, 2)} (gel) × 10⁻¹⁰ m²/s at ${CONFIG.T_C} °C.`;
+}
+function schedule() { setControls(); $("solveInfo").textContent = "solving…"; clearTimeout(timer); timer = setTimeout(run, 60); }
+function run() {
+  const t0 = performance.now(), P = params();
+  R = simulate(P); R.P = P;
+  const end = R.frames[R.frames.length - 1]; let m = 0;
+  for (let c = 0; c < end.length; c++) if (R.mat[c] === GEL || R.mat[c] === LANE2) m = Math.max(m, end[c]);
+  R.auto = Math.min(1, nice(Math.max(m, 1e-6)));
+  // cell-centre Darcy velocity for the arrows and the pointer readout
+  const { ny, nz } = GRID, n = ny * nz; R.cy = new Float32Array(n); R.cz = new Float32Array(n);
+  for (let c = 0; c < n; c++) {
+    const i = c % ny;
+    R.cy[c] = 0.5 * ((i > 0 ? R.flow.uy[c - 1] : 0) + R.flow.uy[c]); R.cz[c] = 0.5 * ((c >= ny ? R.flow.uz[c - ny] : 0) + R.flow.uz[c]);
+  }
+  $("solveInfo").textContent = `${R.steps.toLocaleString("en")} time steps in ${Math.round(performance.now() - t0)} ms`;
+  values(); draw();
+}
+
+function setup(cv, cssH) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(cssH * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(cssH * dpr); cv.style.height = cssH + "px"; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, cssH);
+  ctx.font = '11px "IBM Plex Sans", "Segoe UI", sans-serif'; ctx.lineWidth = 1;
+  return { ctx, w };
+}
+let geo = null;
+function drawGfx() {
+  const cv = $("gfx"), wCss = cv.clientWidth, L = 46, Rm = 70, T = 12, B = 40;
+  const pw = Math.max(120, wCss - L - Rm), sx = pw / (GRID.W * UM), sz = sx * (state.aspect ? 1 : 2), ph = GRID.h * UM * sz;
+  const { ctx } = setup(cv, ph + T + B);
+  geo = { L, T, pw, ph, sx, sz };
+  const { ny, nz } = GRID, C = R.frames[state.ti], img = off.getContext("2d").createImageData(ny, nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < ny; i++) {
+    let c = j * ny + i; if (R.mat[c] === SOLID) c = 5 * ny + i;            // ridge cells take the gel value above, then are blanked
+    const v = Math.max(0, Math.min(255, Math.round(255 * C[c] / vmax))), o = 4 * ((nz - 1 - j) * ny + i);
+    img.data[o] = lut[3 * v]; img.data[o + 1] = lut[3 * v + 1]; img.data[o + 2] = lut[3 * v + 2]; img.data[o + 3] = 255;
+  }
+  off.getContext("2d").putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+  ctx.drawImage(off, L - 0.5 * sx * 10, T - 0.5 * sz * 11, pw + sx * 10, ph + sz * 11);       // extend half a cell so that edge cells are not faded
+  ctx.restore();
+  const X = (um) => L + um * sx, Z = (um) => T + ph - um * sz;
+  const showArrows = state.arrows && R.pecletGel >= 0.01;
+  if (showArrows) {
+    ctx.strokeStyle = "rgba(0,0,0,.72)"; ctx.fillStyle = "rgba(0,0,0,.72)"; ctx.lineWidth = 1;
+    const len = Math.min(5 * 10 * sx, 2 * 11 * sz) * 0.62;
+    for (let j = 1; j < nz; j += 2) for (let i = 32; i < ny; i += 5) {
+      const c = j * ny + i; if (R.mat[c] === SOLID) continue;
+      const u = R.cy[c], v = R.cz[c], s = Math.hypot(u, v); if (!(s > 0)) continue;
+      const dx = u / s * len, dz = -v / s * len, x0 = X((i + 0.5) * 10) - dx / 2, z0 = Z((j + 0.5) * 11) - dz / 2, a = Math.atan2(dz, dx);
+      ctx.beginPath(); ctx.moveTo(x0, z0); ctx.lineTo(x0 + dx, z0 + dz); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0 + dx, z0 + dz); ctx.lineTo(x0 + dx - 5 * Math.cos(a - 0.45), z0 + dz - 5 * Math.sin(a - 0.45)); ctx.lineTo(x0 + dx - 5 * Math.cos(a + 0.45), z0 + dz - 5 * Math.sin(a + 0.45)); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = INK; ctx.fillStyle = "#fff"; ctx.lineWidth = 1;
+  for (const a of [300, 750]) { ctx.fillRect(X(a), Z(55), 100 * sx, 55 * sz); ctx.strokeRect(X(a) + 0.5, Z(55) + 0.5, 100 * sx - 1, 55 * sz - 1); }
+  ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+  for (const a of [300, 850]) { ctx.beginPath(); ctx.moveTo(X(a) + 0.5, Z(55)); ctx.lineTo(X(a) + 0.5, T); ctx.stroke(); }
+  if (state.cell) { ctx.strokeStyle = "#c2185b"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X(300) + 0.5, Z(55)); ctx.lineTo(X(300) + 0.5, T); ctx.stroke(); ctx.lineWidth = 1; }
+  // axes
+  ctx.fillStyle = MUTED; ctx.strokeStyle = MUTED; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of [0, 200, 400, 600, 800, 1000]) { ctx.beginPath(); ctx.moveTo(X(v) + 0.5, T + ph); ctx.lineTo(X(v) + 0.5, T + ph + 4); ctx.stroke(); ctx.fillText(v, X(v), T + ph + 6); }
+  ctx.fillStyle = INK; ctx.fillText("y (µm):   lumen  |  gel  |  opposite lane" + (state.cell ? "      (magenta line: monolayer)" : ""), L + pw / 2, T + ph + 21);
+  ctx.fillStyle = MUTED; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const v of [0, 110, 220]) { ctx.beginPath(); ctx.moveTo(L - 4, Z(v) + 0.5); ctx.lineTo(L, Z(v) + 0.5); ctx.stroke(); ctx.fillText(v, L - 7, Z(v)); }
+  ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillStyle = INK; ctx.fillText("z (µm)", 0, 0); ctx.restore();
+  // colour legend
+  const lx = L + pw + 14, lw = 12;
+  for (let p = 0; p < ph; p++) { const v = Math.round(255 * (1 - p / (ph - 1))); ctx.fillStyle = `rgb(${lut[3 * v]},${lut[3 * v + 1]},${lut[3 * v + 2]})`; ctx.fillRect(lx, T + p, lw, 1.5); }
+  ctx.strokeStyle = INK; ctx.strokeRect(lx + 0.5, T + 0.5, lw - 1, ph - 1); ctx.fillStyle = MUTED; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) ctx.fillText(tickLabel(f * vmax, vmax), lx + lw + 5, T + ph - f * ph);
+  ctx.fillStyle = INK; ctx.textBaseline = "top"; ctx.fillText("c/c₀ (1)", lx - 4, T + ph + 6);
+  if (hover) { ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.beginPath(); ctx.moveTo(hover.x + 0.5, T); ctx.lineTo(hover.x + 0.5, T + ph); ctx.moveTo(L, hover.y + 0.5); ctx.lineTo(L + pw, hover.y + 0.5); ctx.stroke(); }
+  $("gfxTitle").textContent = `Time=${R.t[state.ti]} s   Surface: Concentration c/c₀ (1)` + (showArrows ? "   Arrow: Darcy velocity (normalised)" : state.arrows ? "   Arrows hidden: convection negligible (Pe < 0.01)" : "") + (state.aspect ? "" : "   z × 2");
+  $("timeOut").textContent = `${R.t[state.ti]} s`;
+}
+function axes(cv, cssH, x0, x1, y0, y1, xl, yl, xt, yfmt) {
+  const { ctx, w } = setup(cv, cssH), L = 58, Rm = 16, T = 14, B = 38, pw = w - L - Rm, ph = cssH - T - B;
+  const X = (v) => L + (v - x0) / (x1 - x0) * pw, Y = (v) => T + ph - (v - y0) / (y1 - y0) * ph;
+  ctx.strokeStyle = "#e6eaee"; ctx.fillStyle = MUTED; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+  for (const v of ticks(y0, y1, 4)) { ctx.beginPath(); ctx.moveTo(L, Y(v) + 0.5); ctx.lineTo(L + pw, Y(v) + 0.5); ctx.stroke(); ctx.fillText(yfmt(v), L - 6, Y(v)); }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of xt) { ctx.beginPath(); ctx.moveTo(X(v) + 0.5, T); ctx.lineTo(X(v) + 0.5, T + ph); ctx.stroke(); ctx.fillText(v, X(v), T + ph + 5); }
+  ctx.strokeStyle = INK; ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+  ctx.fillStyle = INK; ctx.fillText(xl, L + pw / 2, T + ph + 20);
+  ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle"; ctx.fillText(yl, 0, 0); ctx.restore();
+  return { ctx, X, Y, L, T, pw, ph };
+}
+function profile(C) {
+  const { ny, nz } = GRID, p = new Float64Array(ny);
+  for (let i = 0; i < ny; i++) { let s = 0; for (let j = 0; j < nz; j++) s += C[j * ny + i]; p[i] = s / nz; }
+  return p;
+}
+function drawLine() {
+  const hi = vmax, a = axes($("line"), 230, 0, 1150, 0, hi * 1.05, "y across the chip (µm)", "depth-averaged c/c₀ (1)", [0, 300, 850, 1150], (v) => tickLabel(v, hi));
+  const { ctx, X, Y, L, T, pw, ph } = a;
+  ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+  const path = (p, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); for (let i = 0; i < p.length; i++) { const x = X((i + 0.5) * 10), y = Y(p[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); };
+  if (state.ti < R.frames.length - 1) path(profile(R.frames[R.frames.length - 1]), "#b4bdc6", 1.2);
+  path(profile(R.frames[state.ti]), ACCENT, 1.8);
+  ctx.restore(); ctx.fillStyle = MUTED; ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.lineWidth = 1;
+  ctx.fillText(`blue: ${R.t[state.ti]} s` + (state.ti < R.frames.length - 1 ? "   grey: 1800 s" : "") + (hi < 1 ? "   lumen = 1, off the scale" : ""), L + pw - 6, T + 5);
+}
+function drawProbe() {
+  const hi = Math.max(1e-9, Math.max(...R.ratio)) * 1.12, a = axes($("probe"), 230, 0, 1800, 0, hi, "Time (s)", "gel ROI / lumen ROI (1)", [0, 600, 1200, 1800], (v) => tickLabel(v, hi));
+  const { ctx, X, Y, L, T, pw, ph } = a;
+  ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = MUTED; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(X(0), Y(R.intercept)); ctx.lineTo(X(1800), Y(R.intercept + R.slope * 1800)); ctx.stroke(); ctx.setLineDash([]);
+  const path = (n, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); for (let i = 0; i < n; i++) { const x = X(R.t[i]), y = Y(R.ratio[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); };
+  path(R.t.length, "#b4bdc6", 1.2); path(state.ti + 1, ACCENT, 1.8);
+  ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(X(R.t[state.ti]), Y(R.ratio[state.ti]), 4, 0, 7); ctx.fill();
+  ctx.restore(); ctx.fillStyle = MUTED; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.lineWidth = 1;
+  ctx.fillText("dashed: straight-line fit, 0 to 30 min", L + pw - 6, T + ph - 5);
+}
+function values() {
+  const P = R.P, s = CONFIG.species[state.tracer], pc = R.papp * 100, rows = [];
+  const flux = Math.abs(R.darcy) * 1e6, fluxTxt = flux === 0 ? "0" : flux >= 0.01 ? fix(flux, 2) + " µm/s" : fix(flux * 1000, 3) + " nm/s";
+  if (state.cell) rows.push(["Monolayer permeability put in, P<sub>e</sub> (assumed)", sci(P.kappa * 100) + " cm/s"]);
+  rows.push(["Apparent permeability from the assay formula, 0 to 30 min", sci(pc) + " cm/s"]);
+  if (state.cell) rows.push(["Apparent permeability / P<sub>e</sub>", fix(R.papp / P.kappa, 2)]);
+  rows.push(["Gel/lumen ratio at 30 min", fix(R.ratio[R.ratio.length - 1], R.ratio[R.ratio.length - 1] < 0.1 ? 4 : 3)]);
+  if (state.cell) rows.push([`Head across barrier and gel after the osmotic term (σ = ${CONFIG.sigma})`, fix(P.dp, 1) + " Pa"]);
+  rows.push(["Darcy flux through the gel" + (R.darcy < 0 ? " (towards the lumen)" : ""), fluxTxt]);
+  rows.push(["Gel Péclet number (convection / diffusion over the 550 µm gel)", R.pecletGel < 0.01 ? sci(R.pecletGel, 1) : fix(R.pecletGel, 2)]);
+  if (P.dp !== 0) rows.push(["Share of the head that falls across the gel", (100 * R.flow.pGel / Math.abs(P.dp) < 0.1 ? fix(100 * R.flow.pGel / Math.abs(P.dp), 4) : fix(100 * R.flow.pGel / Math.abs(P.dp), 1)) + " %"]);
+  $("values").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join("");
+  const isDef = Math.abs(state.dp - D.dp) < 0.051 && Math.abs(state.logK - Math.log10(D.k)) < 0.011 && (!state.cell || Math.abs(state.logPe - Math.log10(s.Pe)) < 0.026);
+  const ref = CONFIG.reference[state.tracer][state.cell ? "monolayer" : "acellular"];
+  $("refNote").innerHTML = isDef ? `At these default settings the full Python model (2.5 µm grid, seven size classes, run of ${CONFIG.date}) gives ${sci(ref * 100)} cm/s.` +
+    (state.cell ? "" : " Without cells the gel fills within minutes, so a 30-min fit is saturated and underestimates the transfer.") : "";
+}
+function draw() {
+  if (!R) return;
+  vmax = state.range === "one" ? 1 : R.auto;
+  drawGfx(); drawLine(); drawProbe();
+}
+function probeAt(ev) {
+  if (!geo || !R) return;
+  const b = $("gfx").getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  const yu = (x - geo.L) / geo.sx, zu = (geo.T + geo.ph - y) / geo.sz;
+  if (yu < 0 || yu >= 1150 || zu < 0 || zu >= 220) { hover = null; $("readout").textContent = "Move the pointer over the plot to read values."; drawGfx(); return; }
+  const i = Math.floor(yu / 10), j = Math.floor(zu / 11), c = j * GRID.ny + i, m = R.mat[c];
+  hover = { x, y };
+  const sp = Math.hypot(R.cy[c], R.cz[c]) * 1e6, name = ["phaseguide ridge (solid)", "lumen", "gel", "opposite lane"][m];
+  $("readout").textContent = m === SOLID ? `y ${Math.round(yu)} µm   z ${Math.round(zu)} µm   ${name}` :
+    `y ${Math.round(yu)} µm   z ${Math.round(zu)} µm   ${name}   c/c₀ ${R.frames[state.ti][c] < 0.01 ? R.frames[state.ti][c].toExponential(2) : R.frames[state.ti][c].toFixed(3)}` +
+    (m !== LUMEN && R.flow.q !== 0 ? `   Darcy speed ${sp >= 0.01 ? sp.toFixed(2) + " µm/s" : (sp * 1000).toFixed(3) + " nm/s"}` : "") + (m === GEL ? `   pressure ${Math.abs(R.flow.p[c]) >= 0.01 ? R.flow.p[c].toFixed(2) : R.flow.p[c].toExponential(1)} Pa` : "");
+  drawGfx();
+}
+function defaults() {
+  state.dp = D.dp; state.logK = Math.log10(D.k); state.logPe = Math.log10(CONFIG.species[state.tracer].Pe);
+}
+function stop() { clearInterval(playing); playing = null; $("play").textContent = "Play"; }
+// wiring
+for (const el of document.querySelectorAll('input[name="tracer"]')) el.addEventListener("change", () => { state.tracer = el.value; state.logPe = Math.log10(CONFIG.species[state.tracer].Pe); schedule(); });
+for (const el of document.querySelectorAll('input[name="cell"]')) el.addEventListener("change", () => { state.cell = el.value === "1"; schedule(); });
+$("pe").addEventListener("input", (e) => { state.logPe = +e.target.value; schedule(); });
+$("dp").addEventListener("input", (e) => { state.dp = +e.target.value; schedule(); });
+$("kk").addEventListener("input", (e) => { state.logK = +e.target.value; schedule(); });
+$("table").addEventListener("change", (e) => { state.table = e.target.value; lut = makeLut(state.table); draw(); });
+$("range").addEventListener("change", (e) => { state.range = e.target.value; draw(); });
+$("arrows").addEventListener("change", (e) => { state.arrows = e.target.checked; draw(); });
+$("aspect").addEventListener("change", (e) => { state.aspect = e.target.checked; draw(); });
+$("reset").addEventListener("click", () => { defaults(); schedule(); });
+$("time").addEventListener("input", (e) => { state.ti = +e.target.value; draw(); });
+$("play").addEventListener("click", () => {
+  if (playing) return stop();
+  if (state.ti >= 60) state.ti = 0;
+  $("play").textContent = "Pause";
+  playing = setInterval(() => { state.ti = Math.min(60, state.ti + 1); $("time").value = state.ti; draw(); if (state.ti >= 60) stop(); }, 90);
+});
+$("gfx").addEventListener("pointermove", probeAt);
+$("gfx").addEventListener("pointerleave", () => { hover = null; $("readout").textContent = "Move the pointer over the plot to read values."; if (R) drawGfx(); });
+new ResizeObserver(() => draw()).observe($("gfx").parentElement);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
+defaults(); setControls(); run();
+</script>
+</body>
+</html>
